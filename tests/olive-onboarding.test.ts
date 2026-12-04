@@ -77,13 +77,15 @@ describe("olive-owner is limited to Olive", () => {
   });
 });
 
+// Dishes that are no longer on the menu are archived (archived_at set), never deleted: old orders keep their names and prices.
+// The website file lists only the live menu, so every comparison below looks at non-archived rows.
 describe("Olive's menu in the database matches data/sites/olive-n-spice/menu.ts", () => {
   const expectedItems = menu.flatMap((g) => g.categories.flatMap((c) => c.items.map((item) => ({ category: c.name, item }))));
   const isConfirm = (notes?: string[]) => (notes ?? []).some((n) => n.startsWith("CONFIRM"));
 
   it("counts: categories, items, sizes", async () => {
-    const cats = await db.from("menu_categories").select("id", { count: "exact", head: true }).eq("restaurant_id", OLIVE);
-    const items = await db.from("menu_items").select("id").eq("restaurant_id", OLIVE);
+    const cats = await db.from("menu_categories").select("id", { count: "exact", head: true }).eq("restaurant_id", OLIVE).is("archived_at", null);
+    const items = await db.from("menu_items").select("id").eq("restaurant_id", OLIVE).is("archived_at", null);
     const sizes = await db.from("item_sizes").select("id", { count: "exact", head: true }).in("menu_item_id", items.data!.map((i) => i.id));
     expect(cats.count).toBe(menu.reduce((n, g) => n + g.categories.length, 0));
     expect(items.data).toHaveLength(expectedItems.length);
@@ -91,12 +93,13 @@ describe("Olive's menu in the database matches data/sites/olive-n-spice/menu.ts"
   });
 
   it("every item's price, sizes and availability match (CONFIRM items are unavailable)", async () => {
-    const cats = await db.from("menu_categories").select("id, name").eq("restaurant_id", OLIVE);
+    const cats = await db.from("menu_categories").select("id, name").eq("restaurant_id", OLIVE).is("archived_at", null);
     const catName = new Map(cats.data!.map((c) => [c.id, c.name]));
     const res = await db
       .from("menu_items")
       .select("name, category_id, base_price, is_available, item_sizes ( name, price, is_default, sort_order )")
-      .eq("restaurant_id", OLIVE);
+      .eq("restaurant_id", OLIVE)
+      .is("archived_at", null);
     if (res.error) throw res.error;
     const key = (category: string, name: string) => `${category}|${name}`;
     const rows = new Map(res.data.map((r) => [key(catName.get(r.category_id!)!, r.name), r]));
@@ -182,12 +185,12 @@ describe("Olive's sample bill is in whole rupees", () => {
     if (r.error) throw r.error;
     // The owner may set tax, service charge or delivery fee in Settings; this test is about the menu sum and rounding, so those are zeroed.
     const settings = { ...(r.data as unknown as BillSettingsRow), tax_rate_percent: 0, service_charge_percent: 0, delivery_fee: 0 };
-    // 2 x Good Good Burger 699 + Masala Fries 349 + 2 x Fresh Lime 225 = 2197 rupees
-    const subtotalPence = (2 * 699 + 349 + 2 * 225) * 100;
+    // 2 x Good Good Burger 849 + Masala Fries 490 + 2 x Coke / Sprite Tin 200 = 2588 rupees
+    const subtotalPence = (2 * 849 + 490 + 2 * 200) * 100;
     const res = computeBill(subtotalPence, "takeaway", settings);
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.bill.totalPence).toBe(219700);
+      expect(res.bill.totalPence).toBe(258800);
       expect(res.bill.totalPence % 100).toBe(0);
     }
   });
@@ -196,7 +199,7 @@ describe("Olive's sample bill is in whole rupees", () => {
     const r = await db.from("restaurants").select(BILL_SETTINGS_SELECT).eq("id", OLIVE).single();
     if (r.error) throw r.error;
     const settings = { ...(r.data as unknown as BillSettingsRow), tax_rate_percent: 5, service_charge_percent: 7, service_charge_applies_to: "all" };
-    for (const rupees of [1748, 2197, 899, 1399 + 349 + 199]) {
+    for (const rupees of [1749, 2588, 899, 1690 + 490 + 199]) {
       const res = computeBill(rupees * 100, "takeaway", settings);
       expect(res.ok).toBe(true);
       if (res.ok) {

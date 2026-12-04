@@ -13,7 +13,7 @@ import { pageMetadata } from "../_lib/seo";
 
 export const metadata: Metadata = pageMetadata({
   title: "Menu",
-  description: `The full ${site.name} menu: starters and soups, pasta and continental, Chinese, pizza and burgers, Mughlai and BBQ, desserts and drinks. Prices in rupees.`,
+  description: `The full ${site.name} menu: starters and soups, pasta and continental, Chinese, pizza and burgers, desserts and drinks. Prices in rupees.`,
   path: routes.menu,
 });
 

@@ -156,3 +156,8 @@ B5 (Reports: dashboard-stats aur lib/profit-data.ts ka wahi hisaab), B10 (har pa
 - Faislay: profit (gross, item cost, expenses, net, item profit) sirf view_profit; manager ke liye cost columns aur expenses query hi nahi hote; cost_complete=false par saaf note.
 - Baqi masail: Home ka "Today" abhi aadhi raat se (business_day_start sirf Reports mein); net profit ka % farq pichli muddat ghate mein ho to nahi dikhta; page browser mein screenshot se nahi dekha.
 - Tests: tests/reports.pure.test.ts (23) + tests/reports.test.ts (live, 11); nav/dashboard-home tests Reports ke mutabiq badle. Poora suite 69 files; top-item naam row order par depend karta tha (fix: sab se zyada biki spelling).
+
+## Olive menu update (PDF "FINAL 30-11-2026")
+- Migration 0033 (owner ne run ki; rollback `supabase/rollback/0033_olive_menu_update_rollback.sql`): sirf Olive, 76 items ki PKR qeematein badli, soup sizes Double/Family, pizza sizes M/L/XL, Fish & Chips (Sea Food), Hot Beverages (Matka Chai, Qehwa); 20 items + 5 categories (Murgh Handi, Shahi Mutton, BBQ, Raita, Tandoor, 2 drinks) archive (delete nahi); wings ke 2 placeholder sizes hatay.
+- Website `data/sites/olive-n-spice/menu.ts` naye menu ke mutabiq (Mughlai & BBQ group aur hero slide hata di); `tests/olive-onboarding.test.ts` ab sirf non-archived rows milata hai.
+- Baqi: `menu_costs` purani qeematon ke hisab se hain (owner Menu page se naye cost daale); PDF mein "Service Charges 7%" hai, Settings owner khud check kare.
