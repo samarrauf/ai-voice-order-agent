@@ -6,6 +6,8 @@ import { MAX_AMOUNT_ANY_CURRENCY, maxAmountFor } from "@/lib/money";
 import { pence, pounds } from "@/lib/order-pricing";
 import { computeSplit, guestsIn, SPLIT_ERRORS, splitOrderFromPrint, splitSpecSchema } from "@/lib/bill-split";
 import { loadPrintData } from "@/lib/receipt-data";
+import { SHIFT_ERRORS } from "@/lib/shifts";
+import { shiftRequirement } from "@/lib/shifts-data";
 
 // Staff action: record a payment against an order (POS "Take payment").
 //
@@ -26,6 +28,11 @@ import { loadPrintData } from "@/lib/receipt-data";
 // sums), saves payer_label "Guest N" on the payment, and the database refuses
 // more than that guest's share (payer_overpayment) under the same order lock.
 // The order-level rules above stay exactly the same.
+//
+// Shifts (B6): while a shift is open every payment is put on it by the database
+// (trigger, migration 0034). With the restaurant setting require_shift on and no open
+// shift, the payment is refused with 409 code "shift_required" (checked here for a clear
+// message, and again by the database so a shift closed a moment earlier cannot slip by).
 
 const bodySchema = z.object({
   // Optional: older dashboard tabs still send it. The restaurant itself comes from the login session.
@@ -48,7 +55,8 @@ const bodySchema = z.object({
   path: ["guest"],
 });
 
-const fail = (error: string, status: number) => NextResponse.json({ success: false, error }, { status });
+const fail = (error: string, status: number, code?: string) =>
+  NextResponse.json({ success: false, error, ...(code ? { code } : {}) }, { status });
 
 const RPC_ERRORS: Record<string, [string, number]> = {
   order_not_found: ["order not found for this restaurant", 404],
@@ -89,6 +97,14 @@ export async function POST(request: Request) {
     return fail("amount must be a valid money amount with at most 2 decimals", 400);
   }
 
+  try {
+    const rule = await shiftRequirement(rid);
+    if (rule.required && !rule.open) return fail(SHIFT_ERRORS.shift_required, 409, "shift_required");
+  } catch (e) {
+    console.error("record-payment: shift check failed", e);
+    return fail("could not record the payment", 500);
+  }
+
   // Split bill: the guest's share comes from the saved order, worked out here.
   let payerLabel: string | null = null;
   let payerLimit: number | null = null;
@@ -114,6 +130,7 @@ export async function POST(request: Request) {
     p_payer_label: payerLabel,
     p_payer_limit: payerLimit,
   });
+  if (error && /shift_required/.test(error.message ?? "")) return fail(SHIFT_ERRORS.shift_required, 409, "shift_required");
   if (error || !data) {
     console.error("record-payment: record_payment_tx failed", error);
     return fail("could not record the payment", 500);

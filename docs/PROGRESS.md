@@ -21,7 +21,7 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B4c | Bill split (barabar, items, raqam; har guest alag payment aur receipt) | DONE, commit ka intezar |
 | B4d | WhatsApp shukriya + Google review ek-click button | DONE, commit ka intezar |
 | B5 (P4) | Reports + owner-only profit | DONE, commit ka intezar |
-| B6 | Shift aur cash drawer, Z-report | baqi |
+| B6 | Shift aur cash drawer, Z-report | DONE, commit ka intezar |
 | B7 | PRA/tax design note (sirf docs) | baqi |
 | B8 | Offline POS | baqi |
 | B9 | Opus review (security, paisa, cost leak) | baqi |
@@ -29,6 +29,12 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B6 (shifts aur cash drawer) ka khulasa
+- Status: migration 0034 owner ne run ki (shifts, order_payments.shift_id + trigger, restaurants.require_shift, shift_totals/open_shift_tx/close_shift_tx, settings section shifts); /dashboard/shifts, /api/staff/shifts, Z-report /dashboard/print/shift/[id]; lint, type-check, build, poora suite (71 files) pass (2 files VPN ke ECONNRESET se fail, akele pass).
+- Faislay: expected cash = float + cash payments - cash refunds - drawer_cash expenses (voided nahi, opened_at..closed_at), sirf DB function shift_totals mein; farq = ginti - expected (minus = kam); card/online/other alag. Payment aur refund dono trigger se open shift par lagte hain (0029/0030 functions bina badle).
+- Faislay: ek restaurant = ek open shift (partial unique index, race safe); band shift final (sirf staff delete par opened_by/closed_by null ho sakta hai); require_shift on + shift nahi = payment 409 "shift_required" (API + DB dono), refund par rok nahi; staff ko expected cash nahi dikhta (blind count), kholna sab roles, band karna/list owner+manager.
+- Baqi masail: kharche shift se waqt ke hisab se jurte hain (expenses mein shift_id nahi); Shifts page aur Z-report browser mein screenshot se nahi dekhe; is network par Supabase sirf VPN se chalta hai (ISP block).
 
 ## Ab tak ke commits (purane phases P2..P9, naye A/B stages se pehle)
 - P2a charges/discount/payments (c22906c, aa2b8f5, 2b21818), c88a2c6 agent order shared computeBill

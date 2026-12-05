@@ -11,6 +11,7 @@ import { THANKYOU_TEMPLATE_MAX, isAllowedReviewUrl } from "@/lib/whatsapp-link";
 //   orders   - the "taking orders" switch
 //   theme    - the five dashboard colours
 //   reports  - P4: business_day_start, when the restaurant's "day" starts in Reports
+//   shifts   - B6: require_shift, payments only while a cash-drawer shift is open
 //   messages - B4d: Google review link + WhatsApp thank-you template (stored in the
 //              private restaurant_messages table, NOT restaurants: see MESSAGE_COLUMNS)
 // Unknown fields are refused (strict), so nobody can slip in `id` or `restaurant_id`.
@@ -19,7 +20,7 @@ import { THANKYOU_TEMPLATE_MAX, isAllowedReviewUrl } from "@/lib/whatsapp-link";
 // The biggest delivery fee and minimum order come from the restaurant's currency
 // (lib/money.ts), so a rupee restaurant can save 150 / 1500; GBP is still 100 / 1000.
 
-export const SECTIONS = ["profile", "money", "orders", "theme", "messages", "reports"] as const;
+export const SECTIONS = ["profile", "money", "orders", "theme", "messages", "reports", "shifts"] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /** Shown on the Settings page but never changeable from it. */
@@ -34,6 +35,7 @@ export const SETTINGS_COLUMNS = [
   "service_charge_applies_to", "max_discount_percent",
   "is_accepting_orders",
   "business_day_start",
+  "require_shift",
   "theme_primary", "theme_accent", "theme_secondary", "theme_background", "theme_text",
 ] as const;
 export type SettingsColumn = (typeof SETTINGS_COLUMNS)[number];
@@ -159,6 +161,9 @@ export const sectionSchemas = {
   }),
   reports: z.strictObject({
     business_day_start: businessDayStart,
+  }),
+  shifts: z.strictObject({
+    require_shift: z.boolean(),
   }),
 } satisfies Record<SettingsSection, z.ZodType>;
 

@@ -229,6 +229,49 @@ function OrdersCard({ initial }: { initial: SettingsValues }) {
   );
 }
 
+/** B6: payments only while a cash-drawer shift is open (default off). */
+function ShiftsCard({ initial }: { initial: SettingsValues }) {
+  const router = useRouter();
+  const [on, setOn] = useState(Boolean(initial.require_shift));
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<Message>(null);
+
+  async function toggle() {
+    const next = !on;
+    setSaving(true);
+    setMessage(null);
+    try {
+      const { ok, json } = await post("shifts", { require_shift: next });
+      if (ok) {
+        setOn(next);
+        setMessage({ ok: true, text: next ? "Payments now need an open shift." : "Payments no longer need a shift." });
+        router.refresh();
+      } else {
+        setMessage({ ok: false, text: json.error ?? "Could not save." });
+      }
+    } catch {
+      setMessage({ ok: false, text: "No connection. Try again." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card className="mt-4">
+      <CardHeader title="Cash drawer shifts" hint="Count the drawer at the end of each shift" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant={on ? "ghost" : "primary"} onClick={toggle} disabled={saving} aria-pressed={on}>
+          {saving ? "Saving..." : on ? "Allow payments without a shift" : "Require an open shift for payments"}
+        </Button>
+        <span className="text-sm text-ink-muted">
+          Now: <strong className="text-ink">{on ? "shift required" : "shift optional"}</strong>
+        </span>
+        <Status message={message} />
+      </div>
+    </Card>
+  );
+}
+
 /** 0.01 = to the penny (no rounding); 0.5 and 1 round the total to the nearest half or whole unit. */
 function roundingLabel(step: SettingsValues[string]): string {
   const n = Number(step);
@@ -267,6 +310,7 @@ export function SettingsForm({ initial }: { initial: SettingsValues }) {
       <SectionCard section="profile" title="Restaurant profile" hint="Shown on bills and the dashboard" fields={PROFILE} initial={initial} />
       <SectionCard section="money" title="Charges and money" hint="Prices stay in the menu; these are the extras" fields={MONEY} initial={initial} />
       <OrdersCard initial={initial} />
+      <ShiftsCard initial={initial} />
       <SectionCard section="reports" title="Reports" hint="When your business day begins" fields={REPORTS} initial={initial} />
       <FixedCard initial={initial} />
       <SectionCard section="theme" title="Colours" hint="Changes the dashboard colours" fields={THEME} initial={initial} />

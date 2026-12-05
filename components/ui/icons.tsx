@@ -1,4 +1,5 @@
 import {
+  Banknote,
   CalendarDays,
   KeyRound,
   House,
@@ -27,6 +28,7 @@ export const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   tables: Armchair,
   menu: UtensilsCrossed,
   expenses: Wallet,
+  shifts: Banknote,
   staff: UserCog,
   settings: Settings,
   password: KeyRound,

@@ -10,6 +10,8 @@ import { ErrorNote, Modal, type SentOrder } from "./dialogs";
 import { FIELD, METHODS, type Method } from "./pay-methods";
 import { SplitBill } from "./split-bill";
 
+const SHIFT_REQUIRED_TEXT = "No shift is open. Open a shift first (Shifts page), then take the payment.";
+
 type PayState = { status: string; paid: number; balance: number };
 const field = FIELD;
 
@@ -82,6 +84,9 @@ export function PaymentDialog({
         setError("That is more than the amount still owed.");
       } else if (res.status === 400) {
         setError("Check the amount and try again.");
+      } else if (res.status === 409 && json?.code === "shift_required") {
+        // B6: the restaurant takes payments only while a cash-drawer shift is open.
+        setError(SHIFT_REQUIRED_TEXT);
       } else if (res.status === 409) {
         setError("This order cannot take a payment (already paid or cancelled).");
       } else {
@@ -181,7 +186,19 @@ export function PaymentDialog({
             <p className="text-xs text-ink-faint">Paying in parts? Take the first amount and the form comes back for the rest.</p>
           </>
         )}
-        {error && <ErrorNote>{error}</ErrorNote>}
+        {error && (
+          <ErrorNote>
+            {error}
+            {error === SHIFT_REQUIRED_TEXT && (
+              <>
+                {" "}
+                <a className="font-semibold underline" href="/dashboard/shifts">
+                  Open a shift
+                </a>
+              </>
+            )}
+          </ErrorNote>
+        )}
         {!paid && (
           <Button className="w-full" onClick={() => setSplitting(true)} disabled={busy}>
             Split bill
