@@ -22,7 +22,7 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B4d | WhatsApp shukriya + Google review ek-click button | DONE, commit ka intezar |
 | B5 (P4) | Reports + owner-only profit | DONE, commit ka intezar |
 | B6 | Shift aur cash drawer, Z-report | DONE, commit ka intezar |
-| B7 | PRA/tax design note (sirf docs) | baqi |
+| B7 | PRA/tax design note (sirf docs) | DONE, commit ka intezar |
 | B8 | Offline POS | baqi |
 | B9 | Opus review (security, paisa, cost leak) | baqi |
 | B10 | UI polish | baqi |
@@ -35,6 +35,11 @@ Phase D (baqi): QR table ordering, rider management.
 - Faislay: expected cash = float + cash payments - cash refunds - drawer_cash expenses (voided nahi, opened_at..closed_at), sirf DB function shift_totals mein; farq = ginti - expected (minus = kam); card/online/other alag. Payment aur refund dono trigger se open shift par lagte hain (0029/0030 functions bina badle).
 - Faislay: ek restaurant = ek open shift (partial unique index, race safe); band shift final (sirf staff delete par opened_by/closed_by null ho sakta hai); require_shift on + shift nahi = payment 409 "shift_required" (API + DB dono), refund par rok nahi; staff ko expected cash nahi dikhta (blind count), kholna sab roles, band karna/list owner+manager.
 - Baqi masail: kharche shift se waqt ke hisab se jurte hain (expenses mein shift_id nahi); Shifts page aur Z-report browser mein screenshot se nahi dekhe; is network par Supabase sirf VPN se chalta hai (ISP block).
+
+## B7 (PRA tax design note) ka khulasa
+- Status: sirf `docs/pra-tax-design.md`; koi code/migration nahi.
+- Sifarish: Design B (method pehle → bill finalize → payment), per-restaurant `tax_mode = flat | by_method` (Napoli flat), provisional bill cash rate par, ek bill/guest = ek method; pehle T1+T2 (tax by method + invoice number), phir QR aur E-IMS.
+- Baqi: rates aur mixed/split ke qaide accountant se (note ka section 9); E-IMS docs/credentials client se.
 
 ## Ab tak ke commits (purane phases P2..P9, naye A/B stages se pehle)
 - P2a charges/discount/payments (c22906c, aa2b8f5, 2b21818), c88a2c6 agent order shared computeBill
