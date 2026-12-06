@@ -26,11 +26,17 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B8 (P10) | Offline POS (SW, IndexedDB queue, safe sync, needs review) | DONE, commit ka intezar |
 | B8b (P10b) | Offline v2: dine-in/seat, shift open/close, expenses, device_id, takrao review | DONE, commit ka intezar |
 | B8c (P10c) | Reports/Bookings/Menu offline (sirf parhna, cached copy) | DONE, commit ka intezar |
-| B9 | Opus review (security, paisa, cost leak) | baqi |
+| B9 | Phase B review (security, paisa, cost leak) | DONE (fixes), commit ka intezar; baqi masail neeche |
 | B10 | UI polish | baqi |
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B9 (Phase B review) ka khulasa
+- Status: 5 hisson ka review (permissions/tenant, cost leak, paisa, offline sync, DB). Cost/profit leak: koi nahi; cross-tenant: koi nahi. Migration 0037 (search_menu, find_free_table, create_booking_tx par anon/authenticated EXECUTE revoke) owner ke run karne par.
+- Theek hua (har ek ka test): offline resolve ke baad payment record na ho (require_shift/refusal) to row wapas needs_review (code payment), discard par offline payment gum nahi hoti (409), add-items route aur offline ab ek hi priceAddition (lib/order-addition.ts) + purana discount cap par clamp; record-payment mein doosre restaurant ka order shift se pehle 404; /api/orders se customer_phone hata; search-menu no-match jumla neutral; verifySession canonical signature; held-carts/offline-snapshot par doosri restaurant_id = 403; conversations/customers par requireStaffPage.
+- Baqi masail (faisla chahiye): offline payment-review ko koi bhi staff "checked" kar sakta hai (owner/manager tak mehdood karna ho to batayein); refund/cancel per-method nahi (card order cash refund ho sakta hai, drawer ghalat); cash refund bina shift (0034); void/add/merge aaj ki tax/service settings se (order par snapshot nahi); offline sync queuer ki jagah sync karne wale ke role se capability check; Home 'Today' business_day_start nahi; shift ke drawer_expenses manager ko dikhte hain; 5 Napoli-par-chalne-wale live tests (0d) abhi throwaway par nahi.
+- Tests: offline-review-fixes, review-small-fixes, add-items-pricing (live), session-canonical (pure).
 
 ## B8c / P10c (offline read-only pages) ka khulasa
 - Status: koi migration nahi. Reports (aaj), Bookings (aaj se 60 din) ki aakhri copy IndexedDB mein (lib/offline-read-cache.ts, key mein restaurant + user, role dobara check), Menu = B8 ka POS snapshot; SW offline mein /dashboard/offline-view?v=... kholta hai (page mein data nahi, copy browser se).

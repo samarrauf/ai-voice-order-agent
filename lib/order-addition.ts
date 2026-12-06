@@ -1,5 +1,6 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/server";
+import { clampDiscount } from "@/lib/order-adjust";
 import {
   BILL_SETTINGS_SELECT,
   MENU_ITEM_SELECT,
@@ -25,6 +26,10 @@ export type Addition =
       pItems: ReturnType<typeof toOrderItemsPayload>;
       expectedSubtotal: number;
       bill: Record<string, number>;
+      /** The bill in pence, for the response (billForResponse). */
+      computed: Extract<ReturnType<typeof computeBill>, { ok: true }>["bill"];
+      /** The new item lines (name, quantity, prices) the caller may need. */
+      lines: Extract<ReturnType<typeof priceLines>, { ok: true }>["lines"];
     }
   | { ok: false; kind: "lookup" | "order" | "menu" | "discount"; error: string };
 
@@ -68,16 +73,22 @@ export async function priceAddition(rid: string, orderId: string, items: Item[])
 
   // Voided lines are not part of the bill.
   const oldPence = order.order_items.reduce((n, i) => (i.voided_at ? n : n + pence(i.line_total)), 0);
-  const billed = computeBill(oldPence + priced.subtotalPence, "dine_in", settingsRes.data as unknown as BillSettingsRow, {
+  // A discount saved earlier may now be above the cap (settings changed): it shrinks to fit, like a void does, instead of blocking the addition.
+  const settings = settingsRes.data as unknown as BillSettingsRow;
+  const newSubtotal = oldPence + priced.subtotalPence;
+  const { discount } = clampDiscount(newSubtotal, settings, {
     type: order.discount_type as "none" | "percent" | "fixed",
     value: Number(order.discount_value),
     reason: order.discount_reason,
   });
+  const billed = computeBill(newSubtotal, "dine_in", settings, discount);
   if (!billed.ok) return { ok: false, kind: "discount", error: billed.error };
   const b = billed.bill;
   return {
     ok: true,
     pItems: toOrderItemsPayload(priced.lines),
+    computed: b,
+    lines: priced.lines,
     expectedSubtotal: pounds(oldPence),
     bill: {
       subtotal: pounds(b.subtotalPence),

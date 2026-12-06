@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireCapability } from "@/lib/staff-auth";
+import { requireCapability, restaurantMismatch } from "@/lib/staff-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import {
   BILL_SETTINGS_SELECT,
@@ -105,7 +105,10 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const rid = auth.staff.restaurantId;
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const raw = await request.json().catch(() => null);
+  const mismatch = restaurantMismatch((raw as { restaurant_id?: string } | null)?.restaurant_id, auth.staff);
+  if (mismatch) return mismatch;
+  const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) {
     return fail(`invalid body: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`, 400);
   }

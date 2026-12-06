@@ -2,21 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff, restaurantMismatch } from "@/lib/staff-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import {
-  BILL_SETTINGS_SELECT,
-  MENU_ITEM_SELECT,
-  OPTION_SELECT,
-  billForResponse,
-  computeBill,
-  itemSchema,
-  pence,
-  pounds,
-  priceLines,
-  toOrderItemsPayload,
-  type BillSettingsRow,
-  type DbItem,
-  type DbOption,
-} from "@/lib/order-pricing";
+import { billForResponse, itemSchema } from "@/lib/order-pricing";
+import { priceAddition } from "@/lib/order-addition";
 
 // Staff action: add more items to the RUNNING bill of a dine-in table (the guests keep
 // ordering). Same capability as creating an order (any logged-in staff role).
@@ -50,14 +37,6 @@ const RPC_ERRORS: Record<string, [string, number]> = {
   bad_bill: ["could not work out the new bill", 500],
 };
 
-type OrderRow = {
-  id: string;
-  discount_type: string;
-  discount_value: number | string;
-  discount_reason: string | null;
-  order_items: { line_total: number | string; voided_at: string | null }[];
-};
-
 const MAX_ATTEMPTS = 6;
 
 export async function POST(request: Request) {
@@ -81,62 +60,26 @@ export async function POST(request: Request) {
   }
   if (!exists.data) return fail("order not found", 404);
 
-  // Menu, options and bill settings are read once; they do not depend on the order.
-  const itemIds = [...new Set(body.items.map((i) => i.menu_item_id))];
-  const [itemsRes, optionsRes, settingsRes] = await Promise.all([
-    supabaseAdmin.from("menu_items").select(MENU_ITEM_SELECT).eq("restaurant_id", rid).is("archived_at", null).in("id", itemIds),
-    supabaseAdmin.from("item_options").select(OPTION_SELECT).eq("restaurant_id", rid),
-    supabaseAdmin.from("restaurants").select(BILL_SETTINGS_SELECT).eq("id", rid).maybeSingle(),
-  ]);
-  if (itemsRes.error || optionsRes.error || settingsRes.error) {
-    console.error("add-items: lookup failed", itemsRes.error ?? optionsRes.error ?? settingsRes.error);
-    return fail("database lookup failed", 500);
-  }
-  if (!settingsRes.data) return fail("restaurant not found", 404);
-  const menuById = new Map((itemsRes.data as unknown as DbItem[]).map((m) => [m.id, m]));
-  const priced = priceLines(body.items, menuById, optionsRes.data as DbOption[]);
-  if (!priced.ok) return fail(priced.error, 400);
-
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const orderRes = await supabaseAdmin
-      .from("orders")
-      .select("id, discount_type, discount_value, discount_reason, order_items ( line_total, voided_at )")
-      .eq("id", body.order_id)
-      .eq("restaurant_id", rid)
-      .maybeSingle();
-    if (orderRes.error) {
-      console.error("add-items: order lookup failed", orderRes.error);
-      return fail("database lookup failed", 500);
+    // ONE pricing function for this route and the offline sync (lib/order-addition.ts): menu prices
+    // from the database, the whole bill again by computeBill, an over-cap discount clamped.
+    const addition = await priceAddition(rid, body.order_id, body.items);
+    if (!addition.ok) {
+      if (addition.kind === "order") return fail("order not found", 404);
+      if (addition.kind === "menu") return fail(addition.error, 400);
+      if (addition.kind === "discount") return fail(`cannot add items: ${addition.error}`, 409);
+      return fail(addition.error === "restaurant not found" ? "restaurant not found" : "database lookup failed", addition.error === "restaurant not found" ? 404 : 500);
     }
-    const order = orderRes.data as unknown as OrderRow | null;
-    if (!order) return fail("order not found", 404);
-
-    // Voided lines (B4b) are not part of the bill.
-    const oldPence = order.order_items.reduce((n, i) => (i.voided_at ? n : n + pence(i.line_total)), 0);
-    const billed = computeBill(oldPence + priced.subtotalPence, "dine_in", settingsRes.data as unknown as BillSettingsRow, {
-      type: order.discount_type as "none" | "percent" | "fixed",
-      value: Number(order.discount_value),
-      reason: order.discount_reason,
-    });
-    if (!billed.ok) return fail(`cannot add items: ${billed.error}`, 409);
-    const b = billed.bill;
+    const b = addition.computed;
 
     const { data, error } = await supabaseAdmin.rpc("add_items_to_order_tx", {
       p_restaurant_id: rid,
       p_staff_id: auth.staff.staffId,
       p_order_id: body.order_id,
-      p_items: toOrderItemsPayload(priced.lines),
-      p_expected_subtotal: pounds(oldPence),
-      p_bill: {
-        subtotal: pounds(b.subtotalPence),
-        discount_amount: pounds(b.discountPence),
-        service_charge_amount: pounds(b.serviceChargePence),
-        tax_amount: pounds(b.taxPence),
-        rounding_amount: pounds(b.roundingPence),
-        total: pounds(b.totalPence),
-      },
-    });
-    if (error || !data) {
+      p_items: addition.pItems,
+      p_expected_subtotal: addition.expectedSubtotal,
+      p_bill: addition.bill,
+    });    if (error || !data) {
       console.error("add-items: add_items_to_order_tx failed", error);
       return fail("could not add the items", 500);
     }

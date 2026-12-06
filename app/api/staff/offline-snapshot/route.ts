@@ -18,6 +18,7 @@ export async function GET(request: Request) {
   const auth = await requireStaff(request);
   if (!auth.ok) return auth.response;
   const rid = auth.staff.restaurantId;
+  if (new URL(request.url).searchParams.has("restaurant_id")) return NextResponse.json({ success: false, error: "forbidden" }, { status: 403 });
 
   const role = auth.staff.role;
   const [restaurantRes, menu, floor, shiftRes, catRes] = await Promise.all([

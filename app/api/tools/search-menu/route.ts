@@ -23,8 +23,8 @@ type SearchRow = {
   sizes: { name: string; price: number }[];
 };
 
-const NO_MATCH_SPEECH =
-  "I don't have that one — we do classic pizzas, kebabs and sides. What are you after?";
+// Neutral on purpose: every restaurant uses this route, so it must not name dishes of one menu.
+const NO_MATCH_SPEECH = "I don't have that one. What are you after?";
 
 // If the runner-up scores within this margin of the top match, ask instead of guessing.
 const AMBIGUITY_MARGIN = 0.1;

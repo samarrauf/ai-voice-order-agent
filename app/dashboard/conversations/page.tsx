@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/lib/staff-page";
 import { Badge, PageHeader } from "@/components/ui";
 import { ConversationsView, type Conversation } from "./conversations-view";
 
@@ -7,7 +8,9 @@ import { ConversationsView, type Conversation } from "./conversations-view";
 // Replace this with the real data (a database query) later.
 const conversations: Conversation[] = [];
 
-export default function ConversationsPage() {
+export default async function ConversationsPage() {
+  // Placeholder page today; the guard is here so data added later is never served to a logged-out visitor.
+  await requireStaffPage();
   return (
     <div className="anim-rise">
       <PageHeader

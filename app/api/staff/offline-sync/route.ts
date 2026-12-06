@@ -750,6 +750,8 @@ async function resolve(rid: string, staff: Staff, body: z.infer<typeof resolveAc
   if (body.decision === "discard") {
     if (!can(staff.role, "cancel_order")) return fail("only an owner or manager can discard an offline order", 403);
     if (sub.order_id) return fail("an order was already made for this; use the Orders board to cancel it", 409);
+    // Money was taken offline for this order: discarding would make it vanish. Create the order (it keeps its payments), then cancel/refund it on the Orders board.
+    if ((sub.detail?.payments?.length ?? 0) > 0) return fail("money was taken for this offline order; create it so the payment is kept, then cancel or refund it on the Orders board", 409);
     const up = await supabaseAdmin
       .from("offline_submissions")
       .update({ status: "discarded", resolved_at: new Date().toISOString(), resolved_by: staff.staffId })
@@ -900,17 +902,36 @@ async function afterResolve(
   paid: Payment[],
   who: { staffId: string; deviceId: string | null },
 ) {
-  const { results, shiftBlocked } = await recordPayments(rid, orderId, paid, who);
+  let results: PaymentResult[] = [];
+  let shiftBlocked = false;
+  let failed = false;
+  try {
+    ({ results, shiftBlocked } = await recordPayments(rid, orderId, paid, who));
+  } catch (e) {
+    console.error("offline-sync: payments after resolve failed", e);
+    failed = true;
+  }
+  const notRecordedReason = shiftBlocked ? "no open shift" : failed ? "the payment could not be recorded" : notRecorded(results).length ? paymentReason(results) : null;
+  if (notRecordedReason) {
+    // The order exists but the money is not on it: the row goes back to review (code payment), never hidden.
+    const up = await supabaseAdmin
+      .from("offline_submissions")
+      .update({ status: "needs_review", review_reason: notRecordedReason, review_code: "payment" })
+      .eq("restaurant_id", rid)
+      .eq("order_id", orderId)
+      .eq("status", "resolved");
+    if (up.error) console.error("offline-sync: could not reopen the review", up.error);
+  }
   return NextResponse.json(
     {
       success: true,
-      status: "resolved",
+      status: notRecordedReason ? "needs_review" : "resolved",
       order_id: orderId,
       order_number: orderNumber,
       total,
       payments: results,
       // Money taken offline that is NOT on the order yet: staff take it by hand on the order.
-      payments_not_recorded: shiftBlocked ? "no open shift" : notRecorded(results).length ? paymentReason(results) : null,
+      payments_not_recorded: notRecordedReason,
     },
     { status: 201 },
   );

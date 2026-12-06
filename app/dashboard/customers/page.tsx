@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/lib/staff-page";
 import { Users } from "lucide-react";
 import { Badge, Card, CardHeader, EmptyState, KpiCard, PageHeader } from "@/components/ui";
 
@@ -7,7 +8,9 @@ import { Badge, Card, CardHeader, EmptyState, KpiCard, PageHeader } from "@/comp
 const KPIS = ["Customers", "New this month", "Repeat customers", "Average spend"];
 const COLUMNS = ["Customer", "Phone", "Orders", "Total spent", "Last order"];
 
-export default function CustomersPage() {
+export default async function CustomersPage() {
+  // Placeholder page today; the guard is here so data added later is never served to a logged-out visitor.
+  await requireStaffPage();
   return (
     <div className="anim-rise">
       <PageHeader

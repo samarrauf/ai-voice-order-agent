@@ -97,6 +97,15 @@ export async function POST(request: Request) {
     return fail("amount must be a valid money amount with at most 2 decimals", 400);
   }
 
+  // The order must belong to this login's restaurant BEFORE any other rule answers about it: an order of another
+  // restaurant (or none) is a plain 404, never "shift required" (that would confirm the order exists elsewhere).
+  const own = await supabaseAdmin.from("orders").select("id").eq("id", body.order_id).eq("restaurant_id", rid).maybeSingle();
+  if (own.error) {
+    console.error("record-payment: order lookup failed", own.error);
+    return fail("could not record the payment", 500);
+  }
+  if (!own.data) return fail(RPC_ERRORS.order_not_found[0], 404);
+
   try {
     const rule = await shiftRequirement(rid);
     if (rule.required && !rule.open) return fail(SHIFT_ERRORS.shift_required, 409, "shift_required");

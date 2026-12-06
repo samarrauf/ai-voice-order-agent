@@ -32,8 +32,8 @@ describe("search-menu", () => {
     expect(status).toBe(200);
     expect(json.matches).toEqual([]);
     expect(typeof json.speech).toBe("string");
-    // Helpful = tells the caller what we do sell and asks again.
-    expect(json.speech).toMatch(/pizza/i);
+    // Helpful = asks again. Restaurant neutral (phase B review): it must not name the dishes of one menu.
+    expect(json.speech).not.toMatch(/pizza|kebab/i);
     expect(json.speech).toContain("?");
   });
 });

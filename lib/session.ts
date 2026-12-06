@@ -73,6 +73,8 @@ export function verifySession(token: string | undefined | null, now = Date.now()
   const [payload, signature] = parts;
 
   const given = Buffer.from(signature, "base64url");
+  // Only the canonical text form of the signature counts (base64url ignores spare padding bits, so other spellings decode the same).
+  if (given.toString("base64url") !== signature) return null;
   const expected = hmac(payload, key);
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
 
