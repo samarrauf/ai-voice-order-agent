@@ -25,7 +25,9 @@ import {
   type SendOutcome,
 } from "@/lib/offline-queue";
 import type { OfflineSnapshot } from "@/lib/offline-pricing";
-import { deviceId as loadDeviceId, idbAvailable, idbQueue, loadSnapshot, nextLocalCounter, saveSnapshot } from "@/lib/offline-idb";
+import { deviceId as loadDeviceId, idbAvailable, idbQueue, idbReadStore, loadSnapshot, nextLocalCounter, saveSnapshot } from "@/lib/offline-idb";
+import { canReadOffline, clearAllReads, dropForeignReads, saveRead, type ReadViewer } from "@/lib/offline-read-cache";
+import type { StaffRole } from "@/lib/permissions";
 import { localShiftState, localTableStates, type LocalShift, type LocalTableState } from "@/lib/offline-local";
 import type { ReviewOption } from "@/lib/offline-review";
 
@@ -68,6 +70,9 @@ export type FreeTable = { id: string; number: string; seats: number };
 
 type OfflineCtx = {
   restaurantId: string;
+  /** P10c: the login; saved reports and bookings are only shown to this restaurant + login. */
+  userId: string;
+  role: StaffRole;
   online: boolean;
   snapshot: OfflineSnapshot | null;
   /** This restaurant's entries on the device, newest first. */
@@ -158,8 +163,9 @@ const subscribeOnline = (cb: () => void) => {
   };
 };
 
-/** Logout: forget the saved POS page (it shows the staff name). The queue in IndexedDB stays. */
+/** Logout: forget the saved POS page (it shows the staff name) and every saved report/booking list (P10c). The queue in IndexedDB stays. */
 export function clearSavedPages() {
+  if (idbAvailable()) void clearAllReads(idbReadStore).catch(() => undefined);
   try {
     navigator.serviceWorker?.controller?.postMessage({ type: "CLEAR_PAGES" });
   } catch {
@@ -167,7 +173,7 @@ export function clearSavedPages() {
   }
 }
 
-export function OfflineProvider({ restaurantId, children }: { restaurantId: string; children: React.ReactNode }) {
+export function OfflineProvider({ restaurantId, userId, role, children }: { restaurantId: string; userId: string; role: StaffRole; children: React.ReactNode }) {
   const navOnline = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const [reached, setReached] = useState(true);
   const online = navOnline && reached;
@@ -220,6 +226,27 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
     }
   }, [restaurantId]);
 
+  // P10c: the last copy of Reports (today) and Bookings (today on) for the read-only offline pages.
+  // Stored without cost/profit (lib/offline-read-cache.ts); only what this role already sees online.
+  const refreshReads = useCallback(async () => {
+    if (!idbAvailable()) return;
+    const viewer: ReadViewer = { restaurantId, userId, role };
+    try {
+      if (canReadOffline("reports", role)) {
+        const res = await fetch("/api/staff/reports?range=today", { cache: "no-store" });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json?.success) await saveRead(idbReadStore, "reports", viewer, { report: json.report, currency: json.currency, timeZone: json.timeZone });
+      }
+      const res = await fetch("/api/staff/bookings-cache", { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) await saveRead(idbReadStore, "bookings", viewer, { today: json.today, bookings: json.bookings });
+      // Save the (empty) offline-view page for the service worker, so these pages open offline.
+      await fetch("/dashboard/offline-view", { credentials: "same-origin", cache: "no-store" }).catch(() => undefined);
+    } catch {
+      // offline or a failed save: the older copy stays
+    }
+  }, [restaurantId, userId, role]);
+
   const syncNow = useCallback(async () => {
     if (running.current) return;
     running.current = true;
@@ -254,6 +281,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
     registerWorker();
     const first = setTimeout(() => {
       void reload();
+      if (idbAvailable()) void dropForeignReads(idbReadStore, { restaurantId, userId }).catch(() => undefined);
       if (idbAvailable()) void loadSnapshot(restaurantId).then((s) => s && setSnapshot((cur) => cur ?? s)).catch(() => undefined);
     }, 0);
     const up = () => setReached(true);
@@ -262,7 +290,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
       clearTimeout(first);
       window.removeEventListener("online", up);
     };
-  }, [restaurantId, reload]);
+  }, [restaurantId, userId, reload]);
 
   // Offline: probe now and then; the moment the server answers we are back.
   useEffect(() => {
@@ -285,15 +313,19 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
       void syncNow();
       void refreshSnapshot();
       void refreshReviews();
+      void refreshReads();
     }, 0);
-    const s = setInterval(() => void refreshSnapshot(), SNAPSHOT_MS);
+    const s = setInterval(() => {
+      void refreshSnapshot();
+      void refreshReads();
+    }, SNAPSHOT_MS);
     const r = setInterval(() => void refreshReviews(), REVIEW_MS);
     return () => {
       clearTimeout(first);
       clearInterval(s);
       clearInterval(r);
     };
-  }, [online, syncNow, refreshSnapshot, refreshReviews]);
+  }, [online, syncNow, refreshSnapshot, refreshReviews, refreshReads]);
 
   const mine = useMemo(() => all.filter((e) => isMine(e, restaurantId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [all, restaurantId]);
   const pending = pendingCount(all, restaurantId);
@@ -468,6 +500,8 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
 
   const value: OfflineCtx = {
     restaurantId,
+    userId,
+    role,
     online,
     snapshot,
     entries: mine,

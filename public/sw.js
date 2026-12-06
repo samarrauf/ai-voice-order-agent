@@ -10,8 +10,11 @@
  *   / and /dashboard       network; offline they send the browser to the saved POS (when one is saved).
  *   /_next/static/*        cache first (file names change with every build).
  *   /api/*                 never cached: money and orders always go to the server.
+ *   /dashboard/{reports,bookings,menu}  (P10c, read only) network; when it fails, a redirect to the saved
+ *                          /dashboard/offline-view?v=<page>, a page with no data in it: it shows the last copy kept
+ *                          in IndexedDB (lib/offline-read-cache.ts). The data never sits in this cache.
  *   other /dashboard pages network; when it fails, a small "needs the internet" page with a
- *                          link to the POS (reports, settings, staff... do not work offline).
+ *                          link to the POS (settings, staff, cost/profit, refunds do not work offline).
  *   ?probe=                never touched (the connection check).
  * The page asks it to WARM (save the scripts the POS already loaded) and CLEAR_PAGES on logout.
  */
@@ -21,6 +24,8 @@ const STATIC_CACHE = `pos-static-${VERSION}`;
 const PAGE_CACHE = `pos-pages-${VERSION}`;
 const POS_PATH = "/dashboard/pos";
 // Pages that are only a way into the POS: offline they open the saved POS instead.
+const OFFLINE_VIEW_PATH = "/dashboard/offline-view";
+const READ_ONLY_PAGES = ["/dashboard/reports", "/dashboard/bookings", "/dashboard/menu"];
 const POS_ENTRY_PATHS = ["/", "/dashboard", "/dashboard/"];
 const NETWORK_WAIT_MS = 6000;
 
@@ -83,7 +88,7 @@ function offlinePage() {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Offline</title><style>body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
 main{max-width:420px;text-align:center}a{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:12px;background:#e2e8f0;color:#0f172a;font-weight:600;text-decoration:none}</style></head>
-<body><main><h1>You are offline</h1><p>This page needs the internet. Reports, settings, staff, refunds and cancellations come back when you are online.</p>
+<body><main><h1>You are offline</h1><p>This page needs the internet. Settings, staff, cost and profit, refunds and cancellations come back when you are online. Reports, bookings and the menu can be read offline from the last saved copy.</p>
 <p>The POS works offline: new orders are saved on this device and sent later.</p><a href="/dashboard/pos">Open the POS</a></main></body></html>`;
   return new Response(html, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
@@ -123,6 +128,34 @@ async function posPage(event) {
   }
 }
 
+const viewKey = () => new URL(OFFLINE_VIEW_PATH, self.location.origin).href;
+const isRsc = (request, url) => url.searchParams.has("_rsc") || request.headers.get("rsc") === "1";
+
+/** The offline-view shell (no data): network first and saved; offline, the saved one. The page may also be fetched by the app to refresh the copy. */
+async function offlineView(request) {
+  const cache = await caches.open(PAGE_CACHE);
+  try {
+    const res = await fetch(request);
+    if (res.ok && !res.redirected && res.type === "basic" && (res.headers.get("content-type") || "").includes("text/html")) {
+      await cache.put(viewKey(), res.clone());
+    }
+    return res;
+  } catch {
+    return (await cache.match(viewKey())) || offlinePage();
+  }
+}
+
+/** Reports, Bookings, Menu: network; offline, the saved shell that shows the saved copy of that page. */
+async function readOnlyPage(request, url) {
+  try {
+    return await fetch(request);
+  } catch {
+    const cache = await caches.open(PAGE_CACHE);
+    if (await cache.match(viewKey())) return Response.redirect(viewKey() + "?v=" + url.pathname.split("/").pop(), 302);
+    return offlinePage();
+  }
+}
+
 /** "/" or "/dashboard": network; offline, the saved POS (a redirect, so the address bar is right). */
 async function posEntry(request, url) {
   try {
@@ -145,7 +178,15 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
     return;
   }
+  if (url.pathname === OFFLINE_VIEW_PATH && !isRsc(request, url)) {
+    event.respondWith(offlineView(request));
+    return;
+  }
   if (request.mode !== "navigate") return;
+  if (READ_ONLY_PAGES.includes(url.pathname)) {
+    event.respondWith(readOnlyPage(request, url));
+    return;
+  }
   if (url.pathname === POS_PATH) {
     event.respondWith(posPage(event));
     return;

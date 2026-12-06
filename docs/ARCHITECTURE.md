@@ -78,6 +78,8 @@ Cost `menu_costs` mein (menu tables par anon read policies hain, is liye wahan c
 
 P10b: SW scope "/" ("/" aur "/dashboard" offline = saved POS redirect). Queue kinds: order (offline seat), payment, shift, expense; sab `/api/staff/offline-sync` (actions order|payment|shift|expense|resolve) device_id ke saath; tarteeb `orderForSync`. POS: `pos/offline-tools.tsx` (shift open/close, expense, "Needs internet"), TableDialog offline seat ("Open on this device · not synced"), review panel: add_to_table / other_table.
 
+P10c (sirf parhna): `lib/offline-read-cache.ts` (pure: key = restaurant+user, strip cost/profit, label, unsynced-today total, clearAllReads) | `offline-idb.ts` idbReadStore | provider refreshReads (reports today + `/api/staff/bookings-cache`) | `app/dashboard/offline-view/` (SW offline mein Reports/Bookings/Menu yahan bhejta hai; Menu = POS snapshot) | logout `clearSavedPages` copies saaf karta hai.
+
 ## 8. Print
 `app/dashboard/print/{bill,kot}/[orderId]/page.tsx`, `load.ts` (requireStaffPage + loadPrintData), `layout.tsx`, `print-controls.tsx` (400ms baad window.print()), `receipt-paper.tsx` (bill markup; split bills ?split= har guest ka ek paper), `print.css`. Buttons: `app/dashboard/print-buttons.tsx` (orders board, POS). B4d: `app/dashboard/thankyou-button.tsx` (ThankYouButton, ThankYouPanel) board, payment panel aur bill toolbar (`PrintControls extra`, kabhi paper par nahi). Links: `lib/print-links.ts`.
 

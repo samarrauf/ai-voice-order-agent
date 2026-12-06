@@ -6,6 +6,7 @@
 // Holds only what staff already see on the POS: never cost or profit.
 
 import type { QueueEntry, QueueStore } from "@/lib/offline-queue";
+import type { ReadStore } from "@/lib/offline-read-cache";
 import { SNAPSHOT_VERSION, type OfflineSnapshot } from "@/lib/offline-pricing";
 
 const DB_NAME = "pos-offline";
@@ -62,6 +63,17 @@ export async function loadSnapshot(restaurantId: string): Promise<OfflineSnapsho
 export async function saveSnapshot(snapshot: OfflineSnapshot): Promise<void> {
   await run("kv", "readwrite", (s) => s.put(snapshot, `snapshot:${snapshot.restaurantId}`));
 }
+
+/**
+ * P10c: the "kv" store as a ReadStore: the saved Reports / Bookings copies (keys "readcache:...").
+ * Never holds cost or profit (lib/offline-read-cache.ts strips them before saving).
+ */
+export const idbReadStore: ReadStore = {
+  get: (key) => run<unknown>("kv", "readonly", (s) => s.get(key)),
+  put: (key, value) => run("kv", "readwrite", (s) => s.put(value, key)).then(() => undefined),
+  keys: () => run<IDBValidKey[]>("kv", "readonly", (s) => s.getAllKeys()).then((ks) => ks.filter((k): k is string => typeof k === "string")),
+  remove: (key) => run("kv", "readwrite", (s) => s.delete(key)).then(() => undefined),
+};
 
 /** The next OFF-#### number on this device. One readwrite transaction, so two taps never share a number. */
 export async function nextLocalCounter(): Promise<number> {

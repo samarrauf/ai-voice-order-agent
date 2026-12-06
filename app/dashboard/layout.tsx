@@ -105,6 +105,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
           <Splash branding={branding} />
           <AppShell
             restaurantId={staff.restaurantId}
+            userId={staff.staffId}
             restaurantName={branding.name}
             logo={topBarLogo(branding.name, branding.logoUrl)}
             role={staff.role}

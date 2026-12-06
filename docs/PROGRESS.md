@@ -25,12 +25,19 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B7 | PRA/tax design note (sirf docs) | DONE, commit ka intezar |
 | B8 (P10) | Offline POS (SW, IndexedDB queue, safe sync, needs review) | DONE, commit ka intezar |
 | B8b (P10b) | Offline v2: dine-in/seat, shift open/close, expenses, device_id, takrao review | DONE, commit ka intezar |
-| B8c | Reports/bookings ka cached dikhana | baqi |
+| B8c (P10c) | Reports/Bookings/Menu offline (sirf parhna, cached copy) | DONE, commit ka intezar |
 | B9 | Opus review (security, paisa, cost leak) | baqi |
 | B10 | UI polish | baqi |
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B8c / P10c (offline read-only pages) ka khulasa
+- Status: koi migration nahi. Reports (aaj), Bookings (aaj se 60 din) ki aakhri copy IndexedDB mein (lib/offline-read-cache.ts, key mein restaurant + user, role dobara check), Menu = B8 ka POS snapshot; SW offline mein /dashboard/offline-view?v=... kholta hai (page mein data nahi, copy browser se).
+- Faislay: cost/profit har role ke liye (owner bhi) save hone se pehle hata diye jate hain; offline wahan "Internet chahiye". Logout par saari copies saaf, naye login par doosre user/restaurant ki copies hat jati hain. Label "Offline. Aakhri update: <waqt>. Shayad adhoori." + is device ke aaj ke unsynced orders ka alag total.
+- Faislay: copy online hone par provider 5 min mein banata hai (/api/staff/reports?range=today, naya /api/staff/bookings-cache); Reports ki dusri ranges aur shift summary cache nahi (Reports page mein shift summary hai hi nahi).
+- Baqi masail: pehli dafa online khole bina copy nahi ("No saved copy yet"); browser mein manual check baqi (SW sirf production); Supabase tak VPN chahiye (nahi to ECONNRESET).
+- Tests: tests/offline-read-cache.pure.test.ts (17), tests/bookings-cache.test.ts (live).
 
 ## B8b / P10b (Offline v2) ka khulasa
 - Status: migration 0036 owner ne run ki (offline_submissions: kind/device_id/review_code/seat_key/table_session_id/shift_id/expense_id; offline_seat_session, create_offline_order_v2_tx, resolve_offline_v2_tx, offline_shift_tx, offline_expense_tx); SW scope "/" (F5, naya tab, "/" aur "/dashboard" offline = saved POS); lint, type-check, build, pure + live tests pass.

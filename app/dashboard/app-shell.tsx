@@ -12,6 +12,7 @@ import { LiteSwitch } from "./lite-switch";
 import { RestaurantClock } from "./restaurant-clock";
 import { OfflineProvider, clearSavedPages, useOffline } from "./offline/offline-provider";
 import { OfflineBanner } from "./offline/offline-banner";
+import { OFFLINE_READ_PAGES } from "@/lib/offline-read-cache";
 
 // The frame around every dashboard page: floating icon sidebar (desktop), bottom
 // bar (phone/tablet) and the top bar. What the links are comes from lib/nav.ts.
@@ -20,6 +21,8 @@ import { OfflineBanner } from "./offline/offline-banner";
 type ShellProps = {
   /** From the login session: the offline queue and menu copy belong to this restaurant (P10). */
   restaurantId: string;
+  /** P10c: the login (staff id); saved reports and bookings belong to this restaurant + login. */
+  userId: string;
   restaurantName: string;
   /** From lib/brand-logo.ts: the logo file, or null (then the first letter shows). */
   logo: TopBarLogo;
@@ -34,7 +37,7 @@ type ShellProps = {
 
 export function AppShell(props: ShellProps) {
   return (
-    <OfflineProvider restaurantId={props.restaurantId}>
+    <OfflineProvider restaurantId={props.restaurantId} userId={props.userId} role={props.role}>
       <Shell {...props} />
     </OfflineProvider>
   );
@@ -119,7 +122,10 @@ function Shell({ restaurantName, logo, role, username, timeZone, pendingOrders, 
   );
 }
 
-/** P10: offline, every section page needs the internet (only the POS works): the link is shown but switched off. */
+/** P10c: Reports, Bookings and Menu open offline from a saved copy (read only); every other section needs the internet. */
+const opensOffline = (item: NavItem) => item.href in OFFLINE_READ_PAGES;
+
+/** P10: offline, a section page that needs the internet: the link is shown but switched off. */
 function offlineLink(offline: boolean) {
   if (!offline) return {};
   return {
@@ -154,18 +160,19 @@ function Sidebar({
   const link = (item: NavItem) => {
     const active = isNavActive(pathname, item);
     const Icon = NAV_ICONS[item.icon];
+    const off = offline && !opensOffline(item);
     return (
       <li key={item.id}>
-        <Tooltip label={offline ? `${item.label} (needs the internet)` : item.label}>
+        <Tooltip label={off ? `${item.label} (needs the internet)` : item.label}>
           <Link
             href={item.href}
-            {...offlineLink(offline)}
+            {...offlineLink(off)}
             aria-label={item.label}
             aria-current={active ? "page" : undefined}
             className={cn(
               "relative flex size-11 items-center justify-center rounded-full transition duration-200 active:scale-95",
               active ? "bg-brand text-on-brand shadow-[0_6px_18px_-6px_var(--color-brand)]" : "text-sage-ink hover:bg-sage/15 hover:text-ink",
-              offline && "opacity-40",
+              off && "opacity-40",
             )}
           >
             <Icon size={20} aria-hidden />
@@ -212,14 +219,15 @@ function BottomBar({ items, pathname, badges, offline }: { items: NavItem[]; pat
         {items.map((item) => {
           const active = isNavActive(pathname, item);
           const Icon = NAV_ICONS[item.icon];
+          const off = offline && !opensOffline(item);
           return (
             <li key={item.id} className="min-w-[4.75rem] flex-1">
               <Link
                 href={item.href}
-                {...offlineLink(offline)}
+                {...offlineLink(off)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  offline && "opacity-40",
+                  off && "opacity-40",
                   "flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-200",
                   active ? "text-ink" : "text-sage-ink hover:text-ink",
                 )}
