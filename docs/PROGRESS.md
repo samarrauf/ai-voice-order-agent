@@ -23,12 +23,19 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B5 (P4) | Reports + owner-only profit | DONE, commit ka intezar |
 | B6 | Shift aur cash drawer, Z-report | DONE, commit ka intezar |
 | B7 | PRA/tax design note (sirf docs) | DONE, commit ka intezar |
-| B8 | Offline POS | baqi |
+| B8 (P10) | Offline POS (SW, IndexedDB queue, safe sync, needs review) | DONE, commit ka intezar |
 | B9 | Opus review (security, paisa, cost leak) | baqi |
 | B10 | UI polish | baqi |
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B8 / P10 (offline POS) ka khulasa
+- Status: migration 0035 owner ne run ki (offline_submissions, create_offline_order_tx, resolve_offline_order_tx); public/sw.js + manifest, IndexedDB queue (lib/offline-*.ts), banner, /api/staff/offline-snapshot + offline-sync, POS "Save offline" + review panel; lint, type-check, build, naye tests (24 pure + 15 live) pass.
+- Faislay: offline total sirf andaza (wahi priceLines+computeBill cached menu par); server dobara hisab kare, farq/item band/table clear/discount = order NAHI banta, "needs review" (create at today's price = staff, discard = owner/manager); same client_key = ek order, payments apni keys se; shift band ho to kuch nahi banta, device dobara bhejta hai.
+- Faislay: offline sirf takeaway + baithi table par alag bill, cash/card/other; delivery, hold, chalte bill mein jodna, seat, split, KOT, baqi pages band. 401 par queue rukti hai (data rehta hai), logout par chetawani, queue device par rehti hai, saved POS page saaf. manual-order ki pricing lib/staff-order.ts mein shared.
+- Baqi masail: offline order ka created_at sync ka waqt hai (asli waqt offline_submissions.created_offline_at mein); online send ke dauran net toot jaye to request shayad pohanch gayi ho (manual-order par key nahi); POS ek dafa online khulna zaroori (scripts cache hon); SW sirf production; browser mein manual check baqi.
+- Live Napoli: owner ne aaj 7% dine-in service charge aur require_shift on kiya; is se pos-terminal (2), staff-endpoints (2), pos-payments (1) tests fail (code ki wajah se nahi). dashboard-home timeout tha, akele pass.
 
 ## B6 (shifts aur cash drawer) ka khulasa
 - Status: migration 0034 owner ne run ki (shifts, order_payments.shift_id + trigger, restaurants.require_shift, shift_totals/open_shift_tx/close_shift_tx, settings section shifts); /dashboard/shifts, /api/staff/shifts, Z-report /dashboard/print/shift/[id]; lint, type-check, build, poora suite (71 files) pass (2 files VPN ke ECONNRESET se fail, akele pass).

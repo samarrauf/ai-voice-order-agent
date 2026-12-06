@@ -235,7 +235,10 @@ export function TableDialog({
   onPickBusy,
   onChanged,
   onClose,
+  offline = false,
 }: {
+  /** P10: no internet. A free table cannot be seated (that is saved on the server); a seated one can take a new bill. */
+  offline?: boolean;
   restaurantId: string;
   currency: string;
   tables: PosTable[];
@@ -327,6 +330,7 @@ export function TableDialog({
                     onClick={() => {
                       setError(null);
                       if (occupied) onPickBusy(t);
+                      else if (offline) setError(`Seating table ${t.number} needs the internet. Choose a table that is already seated, or switch to Takeaway.`);
                       else {
                         setParty(Math.min(2, t.seats));
                         setSeating(t);
@@ -335,6 +339,7 @@ export function TableDialog({
                     className={cn(
                       "flex min-h-24 w-full flex-col items-start justify-between gap-2 rounded-2xl border p-3 text-left transition-colors duration-200",
                       selectedId === t.id ? "border-brand-line bg-brand-tint" : "border-line bg-raised hover:border-line-strong",
+                      offline && !occupied && "opacity-50",
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2">

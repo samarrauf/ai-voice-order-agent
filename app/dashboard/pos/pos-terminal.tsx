@@ -10,6 +10,8 @@ import {
   cartReducer,
   emptyCart,
   itemCount,
+  toDiscountPayload,
+  toItemsPayload,
   toOrderPayload,
   toPreviewPayload,
   type CartAction,
@@ -26,6 +28,10 @@ import type { LineCost } from "@/lib/profit";
 import type { HeldCart } from "@/lib/held-carts";
 import { addableOrders } from "@/lib/tables";
 import type { PosCategory, PosItem, PosOrder, PosTable } from "./pos-types";
+import { useOffline } from "../offline/offline-provider";
+import { priceOffline } from "@/lib/offline-pricing";
+import type { OfflineOrderEntry } from "@/lib/offline-queue";
+import { OfflineQueuePanel, OfflineSentDialog } from "./offline-pos";
 
 // The POS screen. Left: search, category chips and the item tiles. Right: the
 // cart (on a phone it is a sheet that slides up from the bottom).
@@ -34,6 +40,12 @@ import type { PosCategory, PosItem, PosOrder, PosTable } from "./pos-types";
 // change it asks /api/staff/price-preview and shows that answer (`quote`).
 // While the answer is on its way the prices show as grey placeholders and
 // "Send to Kitchen" is switched off.
+//
+// OFFLINE (P10): with no internet the same shared pricing code (priceLines + computeBill) runs on
+// the menu copy saved on this device (lib/offline-pricing.ts). That total is PROVISIONAL: "Save
+// offline" puts the order in the device queue (OFF-0001) and the server prices it again on sync;
+// if anything differs the server holds it for review. Offline there is no delivery, hold, adding
+// to a running bill or seating a free table (they need the server).
 
 const ORDER_TYPES: readonly { key: OrderType; label: string }[] = [
   { key: "dine_in", label: "Dine-in" },
@@ -68,8 +80,8 @@ export function PosTerminal({
   currency,
   deliveryMode = "postcode",
   deliveryAreas = [],
-  categories,
-  tables,
+  categories: pageCategories,
+  tables: pageTables,
   initialTable = null,
 }: {
   /** Set when the POS was opened from a busy table card (?table=): the cart starts as dine-in on that table. */
@@ -84,6 +96,18 @@ export function PosTerminal({
   tables: PosTable[];
 }) {
   const router = useRouter();
+  const off = useOffline();
+  const offline = !!off && !off.online;
+  const snap = off?.snapshot ?? null;
+  const reportNetwork = off?.reportNetwork;
+  // Offline: the menu copy saved on this device (refreshed every few minutes online) over the saved page.
+  const categories = offline && snap ? snap.categories : pageCategories;
+  const tables: PosTable[] = offline && snap ? snap.tables.map((t) => ({ ...t, busy: null })) : pageTables;
+  // A refresh needs the server; offline it would throw the cart away.
+  const refresh = () => {
+    if (!offline) router.refresh();
+  };
+  const [offlineSent, setOfflineSent] = useState<OfflineOrderEntry | null>(null);
   const [cart, dispatch] = useReducer(cartReducer, undefined, () => ({ ...emptyCart(), table: initialTable }));
 
   const [query, setQuery] = useState("");
@@ -123,7 +147,7 @@ export function PosTerminal({
   const [quote, setQuote] = useState<Quote | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (!hasItems) return;
+    if (!hasItems || offline) return;
     const ctrl = new AbortController();
     // A short pause so several quick taps become one request.
     const timer = setTimeout(async () => {
@@ -141,17 +165,30 @@ export function PosTerminal({
         else if (res.status === 401) setQuote({ sig, ok: false, error: "You were logged out. Please log in again." });
         else setQuote({ sig, ok: false, error: "Could not price this order. An item may have just changed on the menu." });
       } catch {
-        if (!ctrl.signal.aborted) setQuote({ sig, ok: false, error: "Network problem. Could not get the prices." });
+        if (!ctrl.signal.aborted) {
+          reportNetwork?.(false);
+          setQuote({ sig, ok: false, error: "Network problem. Could not get the prices." });
+        }
       }
     }, 150);
     return () => {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [sig, hasItems, restaurantId, retry]);
+  }, [sig, hasItems, restaurantId, retry, offline, reportNetwork]);
+  // Offline: the provisional bill from the saved menu (same pricing code). Adding to a running bill is online only.
+  const local = useMemo(() => {
+    if (!offline || !hasItems) return null;
+    if (addTo) return { ok: false as const, error: "Adding to a running bill needs the internet. Tap Change and choose a separate bill." };
+    return priceOffline(snap, { order_type: cart.orderType, discount: toDiscountPayload(cart), items: toItemsPayload(cart.lines) });
+  }, [offline, hasItems, addTo, snap, cart]);
+  const localPriced: Extract<Quote, { ok: true }> | null = local?.ok
+    ? { sig, ok: true, lines: local.lines.map((l) => ({ unit_price: l.lineTotal / l.quantity, line_total: l.lineTotal })), ...local.bill, delivery_fee: 0 }
+    : null;
   // Only an answer for exactly the items now in the cart counts.
-  const current = quote?.sig === sig ? quote : null;
-  const priced = current?.ok ? current : null;
+  const current = offline ? null : quote?.sig === sig ? quote : null;
+  const priced = offline ? localPriced : current?.ok ? current : null;
+  const priceError = offline ? (local && !local.ok ? local.error : null) : current && !current.ok ? current.error : null;
 
   // ---- Menu filtering ---------------------------------------------------
   const visible = useMemo(() => {
@@ -180,7 +217,40 @@ export function PosTerminal({
     );
   const canSend = cart.lines.length > 0 && !!priced && !needsTable && !needsDelivery && !sending;
 
+  // Offline: keep the order on this device (IndexedDB) with its own key and an OFF-#### number.
+  async function saveOffline() {
+    if (!off || !local?.ok || cart.orderType === "delivery") return;
+    setSending(true);
+    setSendError(null);
+    try {
+      const body = toOrderPayload(restaurantId, cart);
+      const entry = await off.enqueueOrder({
+        where: cart.orderType === "dine_in" ? `Table ${cart.table?.tableNumber}` : "Takeaway",
+        order: {
+          order_type: cart.orderType,
+          table_session_id: body.table_session_id,
+          customer_name: body.customer_name,
+          customer_phone: body.customer_phone,
+          discount: body.discount,
+          notes: body.notes,
+          items: body.items,
+        },
+        lines: local.lines,
+        bill: local.bill,
+      });
+      setOfflineSent(entry);
+      dispatch({ type: "reset" });
+      setSeparateFrom(null);
+      setSheetOpen(false);
+    } catch {
+      setSendError("Could not save the order on this device. Try again.");
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function send() {
+    if (offline) return saveOffline();
     setSending(true);
     setSendError(null);
     try {
@@ -210,11 +280,11 @@ export function PosTerminal({
         dispatch({ type: "reset" });
         setAddTo(null);
         setSheetOpen(false);
-        router.refresh();
+        refresh();
       } else if (addTo && (res.status === 409 || res.status === 404)) {
         // Closed, paid, cancelled or merged in the meantime: say why, and let staff choose again.
         setAddTo(null);
-        router.refresh();
+        refresh();
         setSendError(`${typeof json?.error === "string" ? json.error : "That bill can no longer be added to"}. Choose the table again.`);
       } else if (res.status === 201 && json?.success) {
         setSent({
@@ -226,7 +296,7 @@ export function PosTerminal({
         dispatch({ type: "reset" });
         setSeparateFrom(null);
         setSheetOpen(false);
-        router.refresh();
+        refresh();
       } else if (res.status === 401) {
         setSendError("You were logged out. Please log in again.");
       } else if (res.status === 400 && typeof json?.error === "string" && json.error.includes("discount")) {
@@ -236,13 +306,14 @@ export function PosTerminal({
       } else if (res.status === 409 || res.status === 404) {
         // The table was cleared in the meantime.
         dispatch({ type: "setTable", table: null });
-        router.refresh();
+        refresh();
         setSendError("That table is no longer seated. Choose the table again.");
       } else {
         setSendError("Could not send the order. Try again.");
       }
     } catch {
-      setSendError("Network problem. The order was not sent. Try again.");
+      reportNetwork?.(false);
+      setSendError("Network problem: the POS switched to offline. If the kitchen did not get this order, press Save offline to keep it on this device.");
     } finally {
       setSending(false);
     }
@@ -257,15 +328,17 @@ export function PosTerminal({
       deliveryMode={deliveryMode}
       deliveryAreas={deliveryAreas}
       addTo={addTo}
+      offline={offline}
       onChangeBill={() => {
+        if (offline) return setAddTo(null); // offline: a separate bill (adding needs the server)
         const t = tables.find((x) => x.id === cart.table?.tableId);
         if (t) setBusyTable(t);
       }}
       priced={priced}
-      priceError={current && !current.ok ? current.error : null}
+      priceError={priceError}
       onRetryPrice={() => setRetry((n) => n + 1)}
       onChooseTable={() => {
-        router.refresh(); // show the latest free/busy state
+        refresh(); // show the latest free/busy state
         setChoosingTable(true);
       }}
       needsTable={needsTable}
@@ -287,6 +360,7 @@ export function PosTerminal({
       {/* ---------------- Left: the menu ---------------- */}
       <div className="anim-rise min-w-0">
         <h1 className="mb-4 font-display text-3xl font-semibold tracking-tight">New order</h1>
+        <OfflineQueuePanel currency={currency} />
 
         <div className="relative">
           <Search size={18} aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
@@ -417,8 +491,9 @@ export function PosTerminal({
           restaurantId={restaurantId}
           currency={currency}
           tables={tables}
+          offline={offline}
           selectedId={cart.table?.tableId ?? null}
-          onChanged={() => router.refresh()}
+          onChanged={() => refresh()}
           onClose={() => setChoosingTable(false)}
           onPick={(table) => {
             dispatch({ type: "setTable", table });
@@ -429,6 +504,14 @@ export function PosTerminal({
           }}
           onPickBusy={(table) => {
             setChoosingTable(false);
+            if (offline && table.sessionId) {
+              // Offline: a seated table takes a new, separate bill (adding to its running bill needs the server).
+              dispatch({ type: "setTable", table: { tableId: table.id, tableNumber: table.number, sessionId: table.sessionId } });
+              setAddTo(null);
+              setSeparateFrom(null);
+              setSendError(null);
+              return;
+            }
             setBusyTable(table);
           }}
         />
@@ -487,6 +570,7 @@ export function PosTerminal({
           }}
         />
       )}
+      {offlineSent && <OfflineSentDialog entry={offlineSent} currency={currency} onClose={() => setOfflineSent(null)} />}
       {sent && !paying && (
         <SentDialog order={sent} currency={currency} onClose={() => setSent(null)} onTakePayment={() => setPaying(true)} />
       )}
@@ -499,7 +583,7 @@ export function PosTerminal({
           onClose={() => {
             setPaying(false);
             setSent(null);
-            router.refresh(); // the Orders board shows the new payment status
+            refresh(); // the Orders board shows the new payment status
           }}
         />
       )}
@@ -515,6 +599,7 @@ function CartPanel({
   deliveryMode,
   deliveryAreas,
   addTo,
+  offline,
   onChangeBill,
   priced,
   priceError,
@@ -537,6 +622,8 @@ function CartPanel({
   deliveryAreas: string[];
   /** Set while items are being added to a running bill. */
   addTo: AddTo | null;
+  /** P10: no internet: no delivery, no hold; Send saves on this device. */
+  offline: boolean;
   onChangeBill: () => void;
   priced: Extract<Quote, { ok: true }> | null;
   priceError: string | null;
@@ -558,7 +645,7 @@ function CartPanel({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <FilterChips
           label="Order type"
-          chips={deliveryMode === "none" ? ORDER_TYPES.filter((t) => t.key !== "delivery") : ORDER_TYPES}
+          chips={deliveryMode === "none" || offline ? ORDER_TYPES.filter((t) => t.key !== "delivery") : ORDER_TYPES}
           value={cart.orderType}
           onChange={(orderType) => dispatch({ type: "setOrderType", orderType })}
         />
@@ -772,16 +859,19 @@ function CartPanel({
         </div>
         <Button variant="primary" size="lg" className="min-h-14 w-full text-lg" disabled={!canSend} onClick={onSend}>
           <Send size={19} aria-hidden />
-          {sending ? "Sending..." : addTo ? "Add to bill and send" : "Send to Kitchen"}
+          {sending ? (offline ? "Saving..." : "Sending...") : offline ? "Save offline" : addTo ? "Add to bill and send" : "Send to Kitchen"}
         </Button>
         <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" disabled={empty || !!addTo} onClick={onHold}>
+          <Button variant="secondary" disabled={empty || !!addTo || offline} title={offline ? "Needs the internet" : undefined} onClick={onHold}>
             Hold
           </Button>
-          <Button variant="secondary" onClick={onShowHeld}>
+          <Button variant="secondary" disabled={offline} title={offline ? "Needs the internet" : undefined} onClick={onShowHeld}>
             Held orders{heldCount ? ` (${heldCount})` : ""}
           </Button>
         </div>
+        {offline && !empty && (
+          <p className="text-center text-xs text-ink-faint">Offline: this total is provisional. The server checks it when the internet is back.</p>
+        )}
         {needsTable && !empty && <p className="text-center text-xs text-ink-faint">Choose a table first, or switch to Takeaway.</p>}
         {needsDelivery && !empty && (
           <p className="text-center text-xs text-ink-faint">A delivery order needs the customer name, phone and address.</p>

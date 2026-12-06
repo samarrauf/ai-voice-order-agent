@@ -9,6 +9,7 @@ import { ThankYouPanel } from "../thankyou-button";
 import { ErrorNote, Modal, type SentOrder } from "./dialogs";
 import { FIELD, METHODS, type Method } from "./pay-methods";
 import { SplitBill } from "./split-bill";
+import { useOffline } from "../offline/offline-provider";
 
 const SHIFT_REQUIRED_TEXT = "No shift is open. Open a shift first (Shifts page), then take the payment.";
 
@@ -53,8 +54,40 @@ export function PaymentDialog({
   const [key, setKey] = useState(() => crypto.randomUUID());
   // B4c: the Split bill screen inside this same popup.
   const [splitting, setSplitting] = useState(false);
+  // P10: no internet. The payment is saved on this device with THIS key and recorded when back online
+  // (record_payment_tx dedupes by key, so a request that did reach the server is never taken twice).
+  const off = useOffline();
+  const offline = !!off && !off.online;
+  const [savedOffline, setSavedOffline] = useState<string | null>(null);
+  const [netFailed, setNetFailed] = useState(false);
+
+  async function queueOffline() {
+    if (!off || busy) return;
+    if (method === "online") {
+      setError("Online payments need the internet. Use cash, card or other.");
+      return;
+    }
+    const n = Number(amount);
+    if (!(n > 0) || Math.round(n * 100) > Math.round(state.balance * 100)) {
+      setError("That is more than the amount still owed.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await off.enqueuePayment({ orderId: order.orderId, orderNumber: order.orderNumber, method, amount: n, reference: reference.trim() || null, key });
+      setSavedOffline(`${formatMoney(n, currency)} (${method}) saved on this device. It is recorded on order ${order.orderNumber} when the internet is back.`);
+      setError(null);
+      setNetFailed(false);
+      setKey(crypto.randomUUID());
+    } catch {
+      setError("Could not save the payment on this device. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function pay() {
+    if (offline) return queueOffline();
     if (busy) return;
     setBusy(true);
     setError(null);
@@ -93,7 +126,9 @@ export function PaymentDialog({
         setError("Could not record the payment. Try again.");
       }
     } catch {
-      setError("Network problem. Tap again; the same payment will not be taken twice.");
+      off?.reportNetwork(false);
+      setNetFailed(true);
+      setError("Network problem. Tap again; the same payment will not be taken twice. No internet? Save it on this device.");
     } finally {
       setBusy(false);
     }
@@ -199,8 +234,14 @@ export function PaymentDialog({
             )}
           </ErrorNote>
         )}
+        {savedOffline && <p className="rounded-xl bg-sage/15 px-3 py-2 text-sm">{savedOffline}</p>}
+        {netFailed && off && !paid && (
+          <Button className="w-full" onClick={queueOffline} disabled={busy || !valid}>
+            Save payment offline
+          </Button>
+        )}
         {!paid && (
-          <Button className="w-full" onClick={() => setSplitting(true)} disabled={busy}>
+          <Button className="w-full" onClick={() => setSplitting(true)} disabled={busy || offline} title={offline ? "Needs the internet" : undefined}>
             Split bill
           </Button>
         )}
@@ -217,7 +258,7 @@ export function PaymentDialog({
               {state.paid > 0 ? "Later" : "Back"}
             </Button>
             <Button variant="primary" size="lg" className="flex-1" onClick={pay} disabled={busy || !valid}>
-              {busy ? "Saving..." : `Take ${valid ? formatMoney(Number(amount), currency) : "payment"}`}
+              {busy ? "Saving..." : `${offline ? "Save offline" : "Take"} ${valid ? formatMoney(Number(amount), currency) : "payment"}`}
             </Button>
           </>
         )}

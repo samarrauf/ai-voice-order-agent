@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { CSSProperties } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
@@ -103,6 +104,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
         <>
           <Splash branding={branding} />
           <AppShell
+            restaurantId={staff.restaurantId}
             restaurantName={branding.name}
             logo={topBarLogo(branding.name, branding.logoUrl)}
             role={staff.role}
@@ -147,6 +149,9 @@ function LoginFrame({ children, theme }: { children: React.ReactNode; theme: Log
     </div>
   );
 }
+
+// P10: the POS can be installed and works offline (public/manifest.webmanifest, public/sw.js).
+export const metadata: Metadata = { manifest: "/manifest.webmanifest" };
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (

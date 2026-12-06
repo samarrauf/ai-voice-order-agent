@@ -10,12 +10,16 @@ import { isNavActive, navFor, pageTitleFor, type NavItem } from "@/lib/nav";
 import { ROLE_LABELS, type StaffRole } from "@/lib/permissions";
 import { LiteSwitch } from "./lite-switch";
 import { RestaurantClock } from "./restaurant-clock";
+import { OfflineProvider, clearSavedPages, useOffline } from "./offline/offline-provider";
+import { OfflineBanner } from "./offline/offline-banner";
 
 // The frame around every dashboard page: floating icon sidebar (desktop), bottom
 // bar (phone/tablet) and the top bar. What the links are comes from lib/nav.ts.
 // Print pages hide <header> and <nav> by CSS (print/print.css), so keep those tags.
 
 type ShellProps = {
+  /** From the login session: the offline queue and menu copy belong to this restaurant (P10). */
+  restaurantId: string;
   restaurantName: string;
   /** From lib/brand-logo.ts: the logo file, or null (then the first letter shows). */
   logo: TopBarLogo;
@@ -28,7 +32,37 @@ type ShellProps = {
   children: React.ReactNode;
 };
 
-export function AppShell({ restaurantName, logo, role, username, timeZone, pendingOrders, logoutAction, children }: ShellProps) {
+export function AppShell(props: ShellProps) {
+  return (
+    <OfflineProvider restaurantId={props.restaurantId}>
+      <Shell {...props} />
+    </OfflineProvider>
+  );
+}
+
+/**
+ * P10: before signing out with offline orders still on this device, say so. They are kept (IndexedDB)
+ * and sent after the next login of this restaurant; only the saved POS page is forgotten.
+ */
+function useLogoutGuard() {
+  const off = useOffline();
+  return (e: React.FormEvent<HTMLFormElement>) => {
+    const n = off?.unsentAll ?? 0;
+    if (n > 0) {
+      const ok = window.confirm(
+        `${n} offline ${n === 1 ? "order or payment is" : "orders or payments are"} not sent yet. They stay saved on this device and are sent after the next login. Sign out anyway?`,
+      );
+      if (!ok) {
+        e.preventDefault();
+        return;
+      }
+    }
+    clearSavedPages();
+  };
+}
+
+function Shell({ restaurantName, logo, role, username, timeZone, pendingOrders, logoutAction, children }: ShellProps) {
+  const offline = !(useOffline()?.online ?? true);
   const pathname = usePathname();
   const onPos = pathname.startsWith("/dashboard/pos");
   const main = navFor(role, "main");
@@ -37,7 +71,7 @@ export function AppShell({ restaurantName, logo, role, username, timeZone, pendi
 
   return (
     <>
-      <Sidebar main={main} foot={foot} pathname={pathname} badges={badges} logoutAction={logoutAction} />
+      <Sidebar main={main} foot={foot} pathname={pathname} badges={badges} logoutAction={logoutAction} offline={offline} />
       <div className="shell-pad flex min-h-screen flex-col lg:pl-[7rem]">
         <header className="glass sticky top-0 z-30 rounded-none border-x-0 border-t-0 shadow-none">
           <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-3 px-4 sm:px-6 lg:h-20 lg:pl-0">
@@ -73,15 +107,27 @@ export function AppShell({ restaurantName, logo, role, username, timeZone, pendi
             </div>
           </div>
         </header>
+        <OfflineBanner />
 
         {/* POS keeps its own fast layout: no entrance animation on its big tree. */}
         <main className={cn("mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-6 sm:px-6 sm:pt-8 lg:pb-12 lg:pl-0", !onPos && "stagger")}>
           {children}
         </main>
       </div>
-      <BottomBar items={[...main, ...foot]} pathname={pathname} badges={badges} />
+      <BottomBar items={[...main, ...foot]} pathname={pathname} badges={badges} offline={offline} />
     </>
   );
+}
+
+/** P10: offline, every section page needs the internet (only the POS works): the link is shown but switched off. */
+function offlineLink(offline: boolean) {
+  if (!offline) return {};
+  return {
+    "aria-disabled": true,
+    tabIndex: -1,
+    title: "Needs the internet",
+    onClick: (e: React.MouseEvent) => e.preventDefault(),
+  };
 }
 
 function NavDot({ show }: { show: boolean }) {
@@ -95,26 +141,31 @@ function Sidebar({
   pathname,
   badges,
   logoutAction,
+  offline,
 }: {
+  offline: boolean;
   main: NavItem[];
   foot: NavItem[];
   pathname: string;
   badges: Record<string, boolean>;
   logoutAction: () => Promise<void>;
 }) {
+  const guard = useLogoutGuard();
   const link = (item: NavItem) => {
     const active = isNavActive(pathname, item);
     const Icon = NAV_ICONS[item.icon];
     return (
       <li key={item.id}>
-        <Tooltip label={item.label}>
+        <Tooltip label={offline ? `${item.label} (needs the internet)` : item.label}>
           <Link
             href={item.href}
+            {...offlineLink(offline)}
             aria-label={item.label}
             aria-current={active ? "page" : undefined}
             className={cn(
               "relative flex size-11 items-center justify-center rounded-full transition duration-200 active:scale-95",
               active ? "bg-brand text-on-brand shadow-[0_6px_18px_-6px_var(--color-brand)]" : "text-sage-ink hover:bg-sage/15 hover:text-ink",
+              offline && "opacity-40",
             )}
           >
             <Icon size={20} aria-hidden />
@@ -133,7 +184,7 @@ function Sidebar({
       <ul className="flex flex-col items-center gap-1.5">
         {foot.map(link)}
         <li>
-          <form action={logoutAction}>
+          <form action={logoutAction} onSubmit={guard}>
             <Tooltip label="Sign out">
               <button
                 type="submit"
@@ -151,7 +202,7 @@ function Sidebar({
 }
 
 /** Phone and tablet: every section in one bar along the bottom (scrolls sideways if there are many). */
-function BottomBar({ items, pathname, badges }: { items: NavItem[]; pathname: string; badges: Record<string, boolean> }) {
+function BottomBar({ items, pathname, badges, offline }: { items: NavItem[]; pathname: string; badges: Record<string, boolean>; offline: boolean }) {
   return (
     <nav
       aria-label="Sections"
@@ -165,8 +216,10 @@ function BottomBar({ items, pathname, badges }: { items: NavItem[]; pathname: st
             <li key={item.id} className="min-w-[4.75rem] flex-1">
               <Link
                 href={item.href}
+                {...offlineLink(offline)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
+                  offline && "opacity-40",
                   "flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors duration-200",
                   active ? "text-ink" : "text-sage-ink hover:text-ink",
                 )}
@@ -186,6 +239,7 @@ function BottomBar({ items, pathname, badges }: { items: NavItem[]; pathname: st
 }
 
 function AvatarMenu({ username, role, logoutAction }: { username: string; role: StaffRole; logoutAction: () => Promise<void> }) {
+  const guard = useLogoutGuard();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -236,7 +290,7 @@ function AvatarMenu({ username, role, logoutAction }: { username: string; role: 
             <KeyRound size={16} aria-hidden className="text-ink-faint" />
             Change password
           </Link>
-          <form action={logoutAction}>
+          <form action={logoutAction} onSubmit={guard}>
             <button type="submit" role="menuitem" className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium text-danger hover:bg-danger/10">
               <LogOut size={16} aria-hidden />
               Sign out
