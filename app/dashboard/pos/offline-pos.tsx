@@ -14,7 +14,8 @@ import {
   type QueueEntry,
 } from "@/lib/offline-queue";
 import { useOffline, type ReviewRow } from "../offline/offline-provider";
-import { ErrorNote, Modal } from "./dialogs";
+import { ErrorNote, Modal, Stepper } from "./dialogs";
+import { OPTION_LABELS, type ReviewOption } from "@/lib/offline-review";
 import { FIELD } from "./pay-methods";
 
 // P10 offline POS pieces: the "saved offline" popup, the offline payment form, the 80mm text
@@ -63,9 +64,11 @@ function OfflinePaymentForm({ entry, currency, onDone }: { entry: OfflineOrderEn
   const [busy, setBusy] = useState(false);
   const n = Number(amount);
   const valid = n > 0 && Math.round(n * 100) <= Math.round(balance * 100) && Math.abs(Math.round(n * 100) - n * 100) < 1e-6;
+  // P10b: the restaurant takes payments only in an open shift: offline too (this device's view).
+  const shiftNeeded = !!off?.snapshot?.requireShift && !off.localShift.open;
 
   async function save() {
-    if (!off || !valid || busy) return;
+    if (!off || !valid || busy || shiftNeeded) return;
     setBusy(true);
     setError(null);
     try {
@@ -102,7 +105,8 @@ function OfflinePaymentForm({ entry, currency, onDone }: { entry: OfflineOrderEn
       <input className={FIELD} value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} placeholder="Reference (optional)" aria-label="Reference" />
       {!valid && amount !== "" && <p className="text-xs text-ink-faint">Up to {formatMoney(balance, currency)}, at most 2 decimals.</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
-      <Button variant="primary" size="lg" className="w-full" disabled={!valid || busy} onClick={save}>
+      {shiftNeeded && <ErrorNote>This restaurant takes payments only in an open shift. Open a shift first (Offline tools: Open shift).</ErrorNote>}
+      <Button variant="primary" size="lg" className="w-full" disabled={!valid || busy || shiftNeeded} onClick={save}>
         {busy ? "Saving..." : `Save ${METHOD_LABEL[method].toLowerCase()} payment (offline)`}
       </Button>
     </div>
@@ -169,18 +173,96 @@ const STATUS: Record<QueueEntry["status"], { label: string; tone: "preparing" | 
   rejected: { label: "Refused", tone: "danger" },
 };
 
-/** The POS panel: this device's offline orders/payments and the server's review list. */
+/** One line of the device queue, whatever its kind. */
+function entryTitle(e: QueueEntry, currency: string): { title: string; detail: string } {
+  switch (e.kind) {
+    case "order":
+      return { title: e.localNumber, detail: `${e.where} · ${formatMoney(e.bill.total, currency)}` };
+    case "payment":
+      return { title: `Payment · ${e.orderNumber}`, detail: `${METHOD_LABEL[e.payment.method]} ${formatMoney(e.payment.amount, currency)}` };
+    case "shift":
+      return e.action === "open"
+        ? { title: "Shift open", detail: `Float ${formatMoney(e.amount, currency)}` }
+        : {
+            title: "Shift close",
+            detail: `Counted ${formatMoney(e.amount, currency)}${typeof e.difference === "number" ? ` · difference ${formatMoney(e.difference, currency)}` : ""}`,
+          };
+    case "expense":
+      return { title: `Expense · ${e.expense.category_name}`, detail: `${e.expense.description || "—"} · ${formatMoney(e.expense.amount, currency)}` };
+  }
+}
+
+const REVIEW_TITLE: Record<ReviewRow["kind"], (r: ReviewRow) => string> = {
+  order: (r) => `${r.local_number} needs review`,
+  shift_open: () => "Offline shift open needs review",
+  shift_close: () => "Offline shift close needs review",
+  expense: () => "Offline expense needs review",
+};
+
+/** "Choose another table": a free table on the server now, and the party size. */
+function OtherTableDialog({ row, onPick, onClose }: { row: ReviewRow; onPick: (tableId: string, party: number) => void; onClose: () => void }) {
+  const off = useOffline();
+  const [tableId, setTableId] = useState<string | null>(null);
+  const [party, setParty] = useState(2);
+  const free = off?.freeTables ?? [];
+  const chosen = free.find((t) => t.id === tableId) ?? null;
+  return (
+    <Modal title={`Another table for ${row.local_number}`} onClose={onClose}>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {free.length === 0 ? (
+          <p className="text-sm text-ink-muted">No table is free right now. Add it to the table&apos;s bill instead, or wait for a table.</p>
+        ) : (
+          <ul className="grid grid-cols-3 gap-2">
+            {free.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  aria-pressed={tableId === t.id}
+                  onClick={() => {
+                    setTableId(t.id);
+                    setParty((p) => Math.min(p, t.seats));
+                  }}
+                  className={cn("w-full rounded-xl border p-3 text-left", tableId === t.id ? "border-brand-line bg-brand-tint" : "border-line bg-raised")}
+                >
+                  <span className="text-lg font-bold">{t.number}</span>
+                  <span className="block text-xs text-ink-faint">{t.seats} seats</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {chosen && (
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-sm font-semibold">How many people?</p>
+            <Stepper label="Party size" value={party} max={chosen.seats} onChange={setParty} />
+          </div>
+        )}
+      </div>
+      <div className="flex shrink-0 gap-3 border-t border-line px-5 py-4">
+        <Button size="lg" onClick={onClose}>
+          Back
+        </Button>
+        <Button variant="primary" size="lg" className="flex-1" disabled={!chosen} onClick={() => chosen && onPick(chosen.id, party)}>
+          {chosen ? `Put it on table ${chosen.number}` : "Choose a table"}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** The POS panel: this device's offline queue (orders, payments, shift, expenses) and the server's review list. */
 export function OfflineQueuePanel({ currency }: { currency: string }) {
   const off = useOffline();
   const print = useReceipt(currency);
   const [paying, setPaying] = useState<OfflineOrderEntry | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [moving, setMoving] = useState<ReviewRow | null>(null);
   if (!off) return null;
   const shown = off.entries.slice(0, 12);
   if (shown.length === 0 && off.reviews.length === 0) return null;
 
-  async function resolve(r: ReviewRow, decision: "create" | "discard" | "checked") {
+  async function resolve(r: ReviewRow, decision: ReviewOption, table?: { id: string; party: number }) {
     if (!off || busyKey) return;
     if (decision === "discard" && !window.confirm(`Discard offline order ${r.local_number}? No order is made. Do this only if it was entered again by hand or never happened.`)) return;
     setBusyKey(r.client_key);
@@ -189,13 +271,19 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
       const res = await fetch("/api/staff/offline-sync", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action: "resolve", restaurant_id: off.restaurantId, client_key: r.client_key, decision }),
+        body: JSON.stringify({
+          action: "resolve",
+          restaurant_id: off.restaurantId,
+          client_key: r.client_key,
+          decision,
+          ...(table ? { table_id: table.id, party_size: table.party } : {}),
+        }),
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        if (decision === "create")
+        if (decision === "create" || decision === "other_table" || decision === "add_to_table")
           setMessage(
-            `${r.local_number} is now order ${json.order_number} (${formatMoney(json.total, currency)}).${json.payments_not_recorded ? ` Payment NOT recorded (${json.payments_not_recorded}): take it on that order.` : ""}`,
+            `${r.local_number} is now ${decision === "add_to_table" ? "on" : ""} order ${json.order_number} (${formatMoney(json.total, currency)}).${json.payments_not_recorded ? ` Payment NOT recorded (${json.payments_not_recorded}): take it on that order.` : ""}`,
           );
         else setMessage(`${r.local_number}: ${decision === "discard" ? "discarded" : "marked as checked"}.`);
       } else if (res.status === 401) setMessage("You were logged out. Log in again.");
@@ -209,11 +297,14 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
     }
   }
 
+  const label = (r: ReviewRow, o: ReviewOption) =>
+    o === "add_to_table" && r.table ? `Add to table ${r.table.number}'s bill` : o === "checked" && r.kind === "order" ? "Payment taken by hand: mark checked" : OPTION_LABELS[o];
+
   return (
     <section id="offline-review" aria-label="Offline orders" className="mb-5 space-y-3 rounded-2xl border border-line bg-surface p-4">
       <h2 className="flex items-center gap-2 text-sm font-bold">
         <CloudOff size={16} aria-hidden />
-        Offline orders on this device
+        Offline items on this device
       </h2>
       {message && <p className="rounded-xl bg-sage/15 px-3 py-2 text-sm">{message}</p>}
 
@@ -223,33 +314,33 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
             <li key={r.client_key} className="rounded-xl border border-danger/40 bg-danger/5 p-3 text-sm">
               <p className="flex flex-wrap items-center gap-2 font-semibold">
                 <TriangleAlert size={15} aria-hidden className="text-danger" />
-                {r.local_number} needs review
+                {REVIEW_TITLE[r.kind](r)}
                 {r.order_number && <span className="font-normal text-ink-muted">· order {r.order_number}</span>}
+                {r.table && <span className="font-normal text-ink-muted">· table {r.table.number}</span>}
+                {r.device && <span className="font-normal text-ink-faint">· device {r.device}</span>}
               </p>
               <p className="mt-1 text-ink-muted">{r.review_reason}</p>
               <p className="mt-1 tabular-nums">
-                Offline total {formatMoney(r.client_total, currency)}
-                {r.server_total !== null && <> · today {formatMoney(r.server_total, currency)}</>}
+                {r.kind === "order" ? "Offline total" : "Amount"} {formatMoney(r.client_total, currency)}
+                {r.kind === "order" && r.server_total !== null && <> · today {formatMoney(r.server_total, currency)}</>}
                 {r.payments.length > 0 && <> · paid offline {r.payments.map((p) => `${formatMoney(p.amount, currency)} ${p.method}`).join(", ")}</>}
               </p>
-              <p className="mt-1 text-xs text-ink-faint">
-                {r.lines.map((l) => `${l.quantity} x ${l.name}${l.sizeName ? ` (${l.sizeName})` : ""}`).join(", ")}
-              </p>
+              {r.lines.length > 0 && (
+                <p className="mt-1 text-xs text-ink-faint">{r.lines.map((l) => `${l.quantity} x ${l.name}${l.sizeName ? ` (${l.sizeName})` : ""}`).join(", ")}</p>
+              )}
+              {r.description && <p className="mt-1 text-xs text-ink-faint">{r.description}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
-                {r.order_id ? (
-                  <Button disabled={!off.online || busyKey === r.client_key} onClick={() => resolve(r, "checked")}>
-                    Payment taken by hand: mark checked
+                {r.options.map((o, i) => (
+                  <Button
+                    key={o}
+                    variant={i === 0 && o !== "discard" ? "primary" : undefined}
+                    disabled={!off.online || busyKey === r.client_key}
+                    onClick={() => (o === "other_table" ? setMoving(r) : resolve(r, o))}
+                  >
+                    {label(r, o)}
                   </Button>
-                ) : (
-                  <>
-                    <Button variant="primary" disabled={!off.online || busyKey === r.client_key} onClick={() => resolve(r, "create")}>
-                      Create at today&apos;s price
-                    </Button>
-                    <Button disabled={!off.online || busyKey === r.client_key} onClick={() => resolve(r, "discard")}>
-                      Discard (manager)
-                    </Button>
-                  </>
-                )}
+                ))}
+                {r.options.length === 0 && <span className="text-xs text-ink-faint">An owner or manager has to deal with this one.</span>}
               </div>
             </li>
           ))}
@@ -258,43 +349,32 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
 
       {shown.length > 0 && (
         <ul className="divide-y divide-line">
-          {shown.map((e) => (
-            <li key={e.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm">
-              <span className="font-semibold tabular-nums">
-                {e.kind === "order" ? e.localNumber : `Payment · ${e.orderNumber}`}
-                {e.kind === "order" && e.serverOrderNumber && <span className="font-normal text-ink-muted"> → {e.serverOrderNumber}</span>}
-              </span>
-              <span className="tabular-nums text-ink-muted">
-                {e.kind === "order" ? `${e.where} · ${formatMoney(e.bill.total, currency)}` : `${METHOD_LABEL[e.payment.method]} ${formatMoney(e.payment.amount, currency)}`}
-              </span>
-              <Badge tone={STATUS[e.status].tone} dot>
-                {STATUS[e.status].label}
-              </Badge>
-              {e.lastError && e.status !== "synced" && <span className="w-full text-xs text-ink-faint">{e.lastError}</span>}
-              <span className="ml-auto flex gap-2">
-                {e.kind === "order" && (
-                  <Button onClick={() => print(e)}>
-                    Receipt
-                  </Button>
-                )}
-                {e.kind === "order" && e.serverOrderId && off.online && (
-                  <a href={printBillHref(e.serverOrderId)} target="_blank" rel="noopener" className="inline-flex min-h-9 items-center rounded-xl border border-line px-3 text-sm font-semibold">
-                    Final bill
-                  </a>
-                )}
-                {e.kind === "order" && e.status !== "rejected" && balanceOf(e) > 0 && (
-                  <Button onClick={() => setPaying(e)}>
-                    Take payment
-                  </Button>
-                )}
-                {e.status === "rejected" && (
-                  <Button onClick={() => off.removeEntry(e.key)}>
-                    Remove
-                  </Button>
-                )}
-              </span>
-            </li>
-          ))}
+          {shown.map((e) => {
+            const t = entryTitle(e, currency);
+            return (
+              <li key={e.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-sm">
+                <span className="font-semibold tabular-nums">
+                  {t.title}
+                  {e.kind === "order" && e.serverOrderNumber && <span className="font-normal text-ink-muted"> → {e.serverOrderNumber}</span>}
+                </span>
+                <span className="tabular-nums text-ink-muted">{t.detail}</span>
+                <Badge tone={STATUS[e.status].tone} dot>
+                  {STATUS[e.status].label}
+                </Badge>
+                {e.lastError && e.status !== "synced" && <span className="w-full text-xs text-ink-faint">{e.lastError}</span>}
+                <span className="ml-auto flex gap-2">
+                  {e.kind === "order" && <Button onClick={() => print(e)}>Receipt</Button>}
+                  {e.kind === "order" && e.serverOrderId && off.online && (
+                    <a href={printBillHref(e.serverOrderId)} target="_blank" rel="noopener" className="inline-flex min-h-9 items-center rounded-xl border border-line px-3 text-sm font-semibold">
+                      Final bill
+                    </a>
+                  )}
+                  {e.kind === "order" && e.status !== "rejected" && balanceOf(e) > 0 && <Button onClick={() => setPaying(e)}>Take payment</Button>}
+                  {e.status === "rejected" && <Button onClick={() => off.removeEntry(e.key)}>Remove</Button>}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       {off.pending > 0 && off.online && (
@@ -313,6 +393,17 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
             <OfflinePaymentForm entry={paying} currency={currency} onDone={() => setPaying(null)} />
           </div>
         </Modal>
+      )}
+      {moving && (
+        <OtherTableDialog
+          row={moving}
+          onClose={() => setMoving(null)}
+          onPick={(id, party) => {
+            const r = moving;
+            setMoving(null);
+            void resolve(r, "other_table", { id, party });
+          }}
+        />
       )}
     </section>
   );

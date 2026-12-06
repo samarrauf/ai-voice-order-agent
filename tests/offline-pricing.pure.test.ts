@@ -55,6 +55,11 @@ const snapshot: OfflineSnapshot = {
   pricing: buildPricingRows(rows, options),
   categories: buildPosCategories(rows, options),
   tables: [],
+  sections: [],
+  shift: null,
+  requireShift: false,
+  role: "staff",
+  expenseCategories: [],
 };
 
 const COST = /cost|profit/i;

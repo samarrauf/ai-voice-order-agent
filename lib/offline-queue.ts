@@ -12,6 +12,11 @@
 //   - The server decides. A provisional bill worked out offline is only shown and compared.
 //   - Only what staff already see on the POS is stored: item names, quantities, the bill,
 //     payments. Never cost or profit (toQueueLines/toQueueBill copy named fields only).
+//   - P10b: every entry carries this device's random id (deviceId), and the queue also holds
+//     shift open/close and new expenses. Sending ORDER (orderForSync): within each shift, the
+//     shift open first, then orders and payments, then expenses, the shift close last. A shift
+//     close (and anything after a shift open that has not gone yet) waits until what came before
+//     it has been sent, so expected cash is worked out with every queued payment and expense in.
 
 import { formatMoney } from "@/lib/money";
 
@@ -21,9 +26,13 @@ export const OFFLINE_METHODS: readonly OfflineMethod[] = ["cash", "card", "other
 export type OfflinePayment = { key: string; method: OfflineMethod; amount: number; reference: string | null; at: string };
 export type OfflineLine = { name: string; sizeName: string | null; options: string[]; quantity: number; lineTotal: number };
 export type OfflineBill = { subtotal: number; discount: number; service_charge: number; tax: number; rounding: number; total: number };
+/** A table seated on this device while offline (no server session yet). seat_key = this one seating. */
+export type OfflineSeat = { table_id: string; table_number: string; party_size: number; seat_key: string };
 export type OfflineOrderBody = {
   order_type: "dine_in" | "takeaway";
   table_session_id: string | null;
+  /** P10b: set when the table was seated offline (then table_session_id is null). */
+  seat?: OfflineSeat | null;
   customer_name: string | null;
   customer_phone: string | null;
   discount: { type: "none" | "percent" | "fixed"; value: number; reason: string | null };
@@ -37,6 +46,8 @@ export type EntryStatus = "pending" | "synced" | "needs_review" | "rejected";
 type EntryBase = {
   key: string;
   restaurantId: string;
+  /** P10b: the device that queued it (random, kept in IndexedDB). Older entries may not have one. */
+  deviceId?: string;
   createdAt: string;
   status: EntryStatus;
   attempts: number;
@@ -58,7 +69,34 @@ export type OfflineOrderEntry = EntryBase & {
 };
 /** A payment for an order the server already has (taken while the internet was down). */
 export type OfflinePaymentEntry = EntryBase & { kind: "payment"; orderId: string; orderNumber: string; payment: OfflinePayment };
-export type QueueEntry = OfflineOrderEntry | OfflinePaymentEntry;
+/**
+ * P10b: shift open/close taken offline. A close names the shift it closes: shiftId (known from the
+ * server) or openKey (the key of a shift open still in this queue).
+ */
+export type OfflineShiftEntry = EntryBase & {
+  kind: "shift";
+  action: "open" | "close";
+  /** open: the opening float; close: the counted cash. */
+  amount: number;
+  notes: string | null;
+  shiftId: string | null;
+  openKey: string | null;
+  /** What the server answered (the shift id; at close the expected cash and the difference). */
+  serverShiftId: string | null;
+  expectedCash?: number | null;
+  difference?: number | null;
+};
+/** P10b: a new expense taken offline (add only; changes and voids need the internet). */
+export type OfflineExpense = {
+  expense_date: string;
+  category_id: string;
+  category_name: string;
+  description: string;
+  amount: number;
+  paid_from: "drawer_cash" | "bank" | "other";
+};
+export type OfflineExpenseEntry = EntryBase & { kind: "expense"; expense: OfflineExpense; serverExpenseId: string | null };
+export type QueueEntry = OfflineOrderEntry | OfflinePaymentEntry | OfflineShiftEntry | OfflineExpenseEntry;
 
 export interface QueueStore {
   list(): Promise<QueueEntry[]>;
@@ -115,8 +153,8 @@ export const pendingCount = (entries: readonly QueueEntry[], restaurantId: strin
 // ---------------------------------------------------------------- sending
 
 export type SendOutcome =
-  | { type: "synced"; orderId?: string | null; orderNumber?: string | null }
-  | { type: "needs_review"; reason: string; orderId?: string | null; orderNumber?: string | null }
+  | { type: "synced"; orderId?: string | null; orderNumber?: string | null; shiftId?: string | null; expenseId?: string | null; expectedCash?: number | null; difference?: number | null }
+  | { type: "needs_review"; reason: string; orderId?: string | null; orderNumber?: string | null; shiftId?: string | null }
   /** Refused for good (bad data, another restaurant's login, already paid...). This entry stops; the rest go on. */
   | { type: "rejected"; error: string }
   /** Server trouble or "open a shift first": stays pending, the rest go on. */
@@ -127,36 +165,48 @@ export type SendOutcome =
   | { type: "login" };
 
 export const SHIFT_BLOCKED = "Open a shift to send the offline payments.";
+/** An entry that waits for an earlier one (a shift close waits for the payments before it). */
+export const WAITING = "Waiting for earlier offline items to be sent first.";
 
-/** The request for one entry. */
+/** The request for one entry. Everything goes to /api/staff/offline-sync with the device id. */
 export function requestFor(entry: QueueEntry): { url: string; body: Record<string, unknown> } {
-  if (entry.kind === "payment") {
-    return {
-      url: "/api/staff/record-payment",
-      body: {
-        restaurant_id: entry.restaurantId,
-        order_id: entry.orderId,
-        method: entry.payment.method,
-        amount: entry.payment.amount,
-        reference: entry.payment.reference,
-        idempotency_key: entry.payment.key,
-      },
-    };
+  const base = { restaurant_id: entry.restaurantId, client_key: entry.key, device_id: entry.deviceId ?? null, created_offline_at: entry.createdAt };
+  const url = "/api/staff/offline-sync";
+  switch (entry.kind) {
+    case "payment":
+      return {
+        url,
+        body: {
+          ...base,
+          action: "payment",
+          order_id: entry.orderId,
+          payment: { key: entry.payment.key, method: entry.payment.method, amount: entry.payment.amount, reference: entry.payment.reference },
+        },
+      };
+    case "shift":
+      return {
+        url,
+        body: { ...base, action: "shift", shift_action: entry.action, amount: entry.amount, notes: entry.notes, shift_id: entry.shiftId, open_key: entry.openKey },
+      };
+    case "expense":
+      return { url, body: { ...base, action: "expense", expense: { ...entry.expense, category_name: undefined } } };
+    case "order": {
+      const { seat, ...order } = entry.order;
+      return {
+        url,
+        body: {
+          ...base,
+          action: "order",
+          local_number: entry.localNumber,
+          client_total: entry.bill.total,
+          order,
+          seat: seat ?? null,
+          lines: entry.lines,
+          payments: entry.payments.map((p) => ({ key: p.key, method: p.method, amount: p.amount, reference: p.reference })),
+        },
+      };
+    }
   }
-  return {
-    url: "/api/staff/offline-sync",
-    body: {
-      action: "order",
-      restaurant_id: entry.restaurantId,
-      client_key: entry.key,
-      local_number: entry.localNumber,
-      created_offline_at: entry.createdAt,
-      client_total: entry.bill.total,
-      order: entry.order,
-      lines: entry.lines,
-      payments: entry.payments.map((p) => ({ key: p.key, method: p.method, amount: p.amount, reference: p.reference })),
-    },
-  };
 }
 
 type Json = Record<string, unknown> | null;
@@ -170,13 +220,25 @@ export function outcomeFor(entry: QueueEntry, status: number, json: Json): SendO
   if (status === 403) return { type: "rejected", error: "Saved under another restaurant's login; log in to that restaurant to send it." };
   const orderId = typeof json?.order_id === "string" ? json.order_id : null;
   const orderNumber = typeof json?.order_number === "string" ? json.order_number : null;
+  const shiftId = typeof json?.shift_id === "string" ? json.shift_id : null;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
   if (status === 409 && json?.code === "shift_required") return { type: "retry", error: SHIFT_BLOCKED, orderId, orderNumber };
   if (status >= 500 || status === 0) return { type: "retry", error };
+  if (status === 409 && json?.code === "wait") return { type: "retry", error: WAITING };
   if (status >= 200 && status < 300 && json?.success) {
-    if (entry.kind === "payment") return { type: "synced" };
+    if (entry.kind === "payment" && json.status === undefined) return { type: "synced" };
     const s = json.status;
-    if (s === "synced" || s === "resolved") return { type: "synced", orderId, orderNumber };
-    if (s === "needs_review") return { type: "needs_review", reason: text(json.review_reason, "needs review"), orderId, orderNumber };
+    if (s === "synced" || s === "resolved")
+      return {
+        type: "synced",
+        orderId,
+        orderNumber,
+        shiftId,
+        expenseId: typeof json.expense_id === "string" ? json.expense_id : null,
+        expectedCash: num(json.expected_cash),
+        difference: num(json.difference),
+      };
+    if (s === "needs_review") return { type: "needs_review", reason: text(json.review_reason, "needs review"), orderId, orderNumber, shiftId };
     if (s === "discarded") return { type: "rejected", error: "This offline order was discarded by a manager." };
     return { type: "retry", error: "unexpected answer from the server" };
   }
@@ -195,6 +257,40 @@ export type SyncResult = {
 
 const byAge = (a: QueueEntry, b: QueueEntry) => a.createdAt.localeCompare(b.createdAt) || a.key.localeCompare(b.key);
 
+/** Rank inside one shift: open, then orders/payments, then expenses, then the close. */
+function rankOf(e: QueueEntry): number {
+  if (e.kind === "shift") return e.action === "open" ? 0 : 3;
+  if (e.kind === "expense") return 2;
+  return 1;
+}
+
+/**
+ * The order entries go to the server. The queue is cut into shifts at each shift close (by time);
+ * inside a shift: the open first, then orders and payments, then expenses, the close last; equal
+ * rank by time. So a close always comes after everything taken before it.
+ */
+export function orderForSync(entries: readonly QueueEntry[]): QueueEntry[] {
+  const sorted = [...entries].sort(byAge);
+  const out: QueueEntry[] = [];
+  let segment: QueueEntry[] = [];
+  const flush = () => {
+    out.push(...segment.sort((a, b) => rankOf(a) - rankOf(b) || byAge(a, b)));
+    segment = [];
+  };
+  for (const e of sorted) {
+    segment.push(e);
+    if (e.kind === "shift" && e.action === "close") flush();
+  }
+  flush();
+  return out;
+}
+
+/** Must this entry wait? A close waits for everything before it; anything waits for an unsent shift open/close before it. */
+export function mustWait(entry: QueueEntry, before: readonly QueueEntry[], stillPending: (key: string) => boolean): boolean {
+  const isClose = entry.kind === "shift" && entry.action === "close";
+  return before.some((b) => stillPending(b.key) && (isClose || b.kind === "shift"));
+}
+
 /**
  * Sends this restaurant's pending entries one by one, oldest first. `send` never throws
  * for network trouble: it returns { type: "offline" }. An unexpected throw counts as retry.
@@ -206,15 +302,20 @@ export async function syncQueue(
   now: () => Date = () => new Date(),
 ): Promise<SyncResult> {
   const result: SyncResult = { synced: 0, review: 0, rejected: 0, retry: 0, stopped: null, blocked: null };
-  const queue = unsent(await store.list())
-    .filter((e) => isMine(e, restaurantId))
-    .sort(byAge);
-  for (const sent of queue) {
+  const queue = orderForSync(unsent(await store.list()).filter((e) => isMine(e, restaurantId)));
+  const pendingKeys = new Set(queue.map((e) => e.key));
+  for (let i = 0; i < queue.length; i++) {
+    const sent = queue[i];
     let outcome: SendOutcome;
-    try {
-      outcome = await send(sent);
-    } catch (e) {
-      outcome = { type: "retry", error: e instanceof Error ? e.message : "send failed" };
+    if (mustWait(sent, queue.slice(0, i), (k) => pendingKeys.has(k))) {
+      // Not sent this run: an earlier shift open/close (or, for a close, anything earlier) still waits.
+      outcome = { type: "retry", error: WAITING };
+    } else {
+      try {
+        outcome = await send(sent);
+      } catch (e) {
+        outcome = { type: "retry", error: e instanceof Error ? e.message : "send failed" };
+      }
     }
     if (outcome.type === "offline" || outcome.type === "login") {
       result.stopped = outcome.type;
@@ -230,6 +331,12 @@ export async function syncQueue(
       next.serverOrderId = outcome.orderId;
       next.serverOrderNumber = outcome.orderNumber ?? next.serverOrderNumber;
     }
+    if (next.kind === "shift" && "shiftId" in outcome && outcome.shiftId) next.serverShiftId = outcome.shiftId;
+    if (next.kind === "shift" && outcome.type === "synced" && next.action === "close") {
+      next.expectedCash = outcome.expectedCash ?? null;
+      next.difference = outcome.difference ?? null;
+    }
+    if (next.kind === "expense" && outcome.type === "synced" && outcome.expenseId) next.serverExpenseId = outcome.expenseId;
     switch (outcome.type) {
       case "synced":
         // A payment added during the send goes out next run (same key: the server dedupes).
@@ -237,17 +344,20 @@ export async function syncQueue(
         next.lastError = null;
         next.syncedAt = now().toISOString();
         result.synced++;
+        if (next.status !== "pending") pendingKeys.delete(sent.key);
         break;
       case "needs_review":
         next.status = "needs_review";
         next.lastError = outcome.reason;
         next.syncedAt = now().toISOString();
         result.review++;
+        pendingKeys.delete(sent.key);
         break;
       case "rejected":
         next.status = "rejected";
         next.lastError = outcome.error;
         result.rejected++;
+        pendingKeys.delete(sent.key);
         break;
       case "retry":
         next.status = "pending";

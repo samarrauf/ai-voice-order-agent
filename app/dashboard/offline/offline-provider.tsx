@@ -15,14 +15,19 @@ import {
   type OfflineBill,
   type OfflineMethod,
   type OfflineOrderBody,
+  type OfflineExpense,
+  type OfflineExpenseEntry,
   type OfflineOrderEntry,
   type OfflinePayment,
+  type OfflineShiftEntry,
   type QueueEntry,
   type QueueStore,
   type SendOutcome,
 } from "@/lib/offline-queue";
 import type { OfflineSnapshot } from "@/lib/offline-pricing";
-import { idbAvailable, idbQueue, loadSnapshot, nextLocalCounter, saveSnapshot } from "@/lib/offline-idb";
+import { deviceId as loadDeviceId, idbAvailable, idbQueue, loadSnapshot, nextLocalCounter, saveSnapshot } from "@/lib/offline-idb";
+import { localShiftState, localTableStates, type LocalShift, type LocalTableState } from "@/lib/offline-local";
+import type { ReviewOption } from "@/lib/offline-review";
 
 // P10: the offline brain of the dashboard, mounted once in the app shell.
 //   - online: navigator.onLine AND the last request reached the server (a lying Wi-Fi counts
@@ -33,11 +38,20 @@ import { idbAvailable, idbQueue, loadSnapshot, nextLocalCounter, saveSnapshot } 
 //   - needsLogin: the login ended (e.g. 12 hours passed offline). The queue stays; the banner
 //     asks to log in again. Nothing is deleted.
 //   - the service worker (public/sw.js) is registered here, production builds only.
+//   - P10b: this device's id (IndexedDB) goes on every queued item; shift open/close and new
+//     expenses are queued too; localShift / localTables = the server copy plus this device's
+//     unsent changes (other devices do not see them until they are sent).
 
 export type ReviewRow = {
   client_key: string;
+  kind: "order" | "shift_open" | "shift_close" | "expense";
   local_number: string;
   review_reason: string | null;
+  review_code: string | null;
+  device: string | null;
+  table: { id: string; number: string; open: boolean } | null;
+  options: ReviewOption[];
+  description: string | null;
   client_total: number;
   server_total: number | null;
   created_offline_at: string;
@@ -48,7 +62,9 @@ export type ReviewRow = {
   payments: { method: string; amount: number }[];
 };
 
-export type NewOfflineOrder = { where: string; order: OfflineOrderBody; lines: OfflineLine[]; bill: OfflineBill };
+/** appendTo: the key of an unsent bill (same offline seating, no payment yet) that gets these items instead of a new bill. */
+export type NewOfflineOrder = { where: string; order: OfflineOrderBody; lines: OfflineLine[]; bill: OfflineBill; appendTo?: string | null };
+export type FreeTable = { id: string; number: string; seats: number };
 
 type OfflineCtx = {
   restaurantId: string;
@@ -60,6 +76,12 @@ type OfflineCtx = {
   unsentAll: number;
   pending: number;
   reviews: ReviewRow[];
+  /** Free tables on the server (for "choose another table" in a review). */
+  freeTables: FreeTable[];
+  /** The shift as this device knows it (server copy + unsent opens/closes). */
+  localShift: LocalShift;
+  /** Tables opened on this device and not sent yet, by table id. */
+  localTables: Map<string, LocalTableState>;
   needsLogin: boolean;
   syncing: boolean;
   blocked: string | null;
@@ -67,6 +89,8 @@ type OfflineCtx = {
   enqueueOrder: (o: NewOfflineOrder) => Promise<OfflineOrderEntry>;
   addPayment: (entryKey: string, p: { method: OfflineMethod; amount: number; reference: string | null }) => Promise<QueueEntry | null>;
   enqueuePayment: (p: { orderId: string; orderNumber: string; method: OfflineMethod; amount: number; reference: string | null; key: string }) => Promise<void>;
+  enqueueShift: (s: { action: "open" | "close"; amount: number; notes: string | null }) => Promise<OfflineShiftEntry>;
+  enqueueExpense: (e: OfflineExpense) => Promise<OfflineExpenseEntry>;
   removeEntry: (key: string) => Promise<void>;
   syncNow: () => Promise<void>;
   refreshReviews: () => Promise<void>;
@@ -99,7 +123,12 @@ function registerWorker() {
   if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
   const v = encodeURIComponent(process.env.NEXT_PUBLIC_APP_VERSION ?? "dev");
   navigator.serviceWorker
-    .register(`/sw.js?v=${v}`, { scope: "/dashboard/" })
+    // P10b: scope "/" so a new tab on "/" or "/dashboard" opens the saved POS offline. The P10 worker
+    // (scope /dashboard/) is removed, so only one worker answers.
+    .getRegistrations()
+    .then((regs) => Promise.all(regs.filter((r) => new URL(r.scope).pathname === "/dashboard/").map((r) => r.unregister())))
+    .catch(() => undefined)
+    .then(() => navigator.serviceWorker.register(`/sw.js?v=${v}`, { scope: "/" }))
     .then(() => navigator.serviceWorker.ready)
     .then((reg) => {
       // Save the scripts/styles this page already loaded, so the POS opens offline next time.
@@ -113,6 +142,10 @@ function registerWorker() {
 }
 
 let fallbackStore: QueueStore | null = null;
+let devicePromise: Promise<string> | null = null;
+/** This device's id; a memory id when IndexedDB is missing (then the queue is memory too). */
+const getDeviceId = (): Promise<string> =>
+  (devicePromise ??= idbAvailable() ? loadDeviceId().catch(() => crypto.randomUUID()) : Promise.resolve(crypto.randomUUID()));
 /** IndexedDB when the browser has it; otherwise memory (lost on reload, so the banner still counts it). */
 const getStore = (): QueueStore => (idbAvailable() ? idbQueue : (fallbackStore ??= memoryStore()));
 
@@ -141,6 +174,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
   const [snapshot, setSnapshot] = useState<OfflineSnapshot | null>(null);
   const [all, setAll] = useState<QueueEntry[]>([]);
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
+  const [freeTables, setFreeTables] = useState<FreeTable[]>([]);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
@@ -164,7 +198,10 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
       const res = await fetch("/api/staff/offline-sync", { cache: "no-store" });
       if (res.status === 401) return;
       const json = await res.json().catch(() => null);
-      if (res.ok && json?.success) setReviews(json.reviews as ReviewRow[]);
+      if (res.ok && json?.success) {
+        setReviews(json.reviews as ReviewRow[]);
+        setFreeTables((json.free_tables ?? []) as FreeTable[]);
+      }
     } catch {
       setReached(false);
     }
@@ -192,7 +229,11 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
       if (r.stopped === "offline") setReached(false);
       setNeedsLogin(r.stopped === "login");
       setBlocked(r.blocked);
-      if (r.synced + r.review + r.rejected > 0) void refreshReviews();
+      if (r.synced + r.review + r.rejected > 0) {
+        void refreshReviews();
+        // Tables and the shift changed on the server: refresh this device's copy.
+        void refreshSnapshot();
+      }
     };
     try {
       // One tab at a time sends (the server would dedupe anyway).
@@ -206,7 +247,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
       setSyncing(false);
       await reload();
     }
-  }, [restaurantId, refreshReviews, reload]);
+  }, [restaurantId, refreshReviews, refreshSnapshot, reload]);
 
   // Start: worker, saved menu, queue; the browser saying "online" again clears an old failure.
   useEffect(() => {
@@ -266,11 +307,23 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
 
   const enqueueOrder = useCallback(
     async (o: NewOfflineOrder) => {
+      const device = await getDeviceId();
+      if (o.appendTo) {
+        // More items for a table opened on this device: the same unsent bill, priced again by the caller.
+        const cur = await getStore().get(o.appendTo);
+        if (cur && cur.kind === "order" && cur.status === "pending" && cur.payments.length === 0) {
+          const next: OfflineOrderEntry = { ...cur, order: o.order, lines: o.lines, bill: o.bill, where: o.where };
+          await getStore().put(next);
+          await reload();
+          return next;
+        }
+      }
       const n = idbAvailable() ? await nextLocalCounter() : Date.now() % 10000;
       const entry: OfflineOrderEntry = {
         kind: "order",
         key: crypto.randomUUID(),
         restaurantId,
+        deviceId: device,
         createdAt: new Date().toISOString(),
         status: "pending",
         attempts: 0,
@@ -297,6 +350,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
       const entry = await getStore().get(entryKey);
       if (!entry || entry.kind !== "order") return null;
       const payment: OfflinePayment = { key: crypto.randomUUID(), at: new Date().toISOString(), ...p };
+      const device = await getDeviceId();
       let next: QueueEntry;
       if (entry.status === "synced" && entry.serverOrderId) {
         // Already on the server: a normal keyed payment for that order.
@@ -305,6 +359,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
           kind: "payment",
           key: payment.key,
           restaurantId,
+          deviceId: device,
           createdAt: payment.at,
           status: "pending",
           attempts: 0,
@@ -332,6 +387,7 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
         kind: "payment",
         key: p.key,
         restaurantId,
+        deviceId: await getDeviceId(),
         createdAt: at,
         status: "pending",
         attempts: 0,
@@ -342,6 +398,60 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
         payment: { key: p.key, method: p.method, amount: p.amount, reference: p.reference, at },
       });
       await reload();
+    },
+    [restaurantId, reload],
+  );
+
+  const localShift = useMemo(() => localShiftState(snapshot?.shift ?? null, mine), [snapshot, mine]);
+  const localTables = useMemo(() => localTableStates(mine), [mine]);
+
+  const enqueueShift = useCallback(
+    async (s: { action: "open" | "close"; amount: number; notes: string | null }) => {
+      // A close names the shift it closes: the server's id, or this device's unsent open.
+      const list = (await getStore().list()).filter((e) => isMine(e, restaurantId));
+      const known = localShiftState(snapshot?.shift ?? null, list);
+      const entry: OfflineShiftEntry = {
+        kind: "shift",
+        key: crypto.randomUUID(),
+        restaurantId,
+        deviceId: await getDeviceId(),
+        createdAt: new Date().toISOString(),
+        status: "pending",
+        attempts: 0,
+        lastError: null,
+        syncedAt: null,
+        action: s.action,
+        amount: s.amount,
+        notes: s.notes,
+        shiftId: s.action === "close" ? known.shiftId : null,
+        openKey: s.action === "close" ? known.openKey : null,
+        serverShiftId: null,
+      };
+      await getStore().put(entry);
+      await reload();
+      return entry;
+    },
+    [restaurantId, snapshot, reload],
+  );
+
+  const enqueueExpense = useCallback(
+    async (expense: OfflineExpense) => {
+      const entry: OfflineExpenseEntry = {
+        kind: "expense",
+        key: crypto.randomUUID(),
+        restaurantId,
+        deviceId: await getDeviceId(),
+        createdAt: new Date().toISOString(),
+        status: "pending",
+        attempts: 0,
+        lastError: null,
+        syncedAt: null,
+        expense,
+        serverExpenseId: null,
+      };
+      await getStore().put(entry);
+      await reload();
+      return entry;
     },
     [restaurantId, reload],
   );
@@ -364,6 +474,9 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
     unsentAll: unsent(all).length,
     pending,
     reviews,
+    freeTables,
+    localShift,
+    localTables,
     needsLogin,
     syncing,
     blocked,
@@ -371,6 +484,8 @@ export function OfflineProvider({ restaurantId, children }: { restaurantId: stri
     enqueueOrder,
     addPayment,
     enqueuePayment,
+    enqueueShift,
+    enqueueExpense,
     removeEntry,
     syncNow,
     refreshReviews,

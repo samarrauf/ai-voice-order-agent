@@ -4,6 +4,7 @@ import { POST as manualOrder } from "@/app/api/staff/manual-order/route";
 import { cartReducer, emptyCart, toOrderPayload } from "@/app/dashboard/pos/cart-store";
 import { SESSION_COOKIE } from "@/lib/session";
 import { formatMoney } from "@/lib/money";
+import { BILL_SETTINGS_SELECT, computeBill, type BillSettingsRow } from "@/lib/order-pricing";
 import { ITEMS, RID, RUN_MARKER, cleanupTestOrders, db, sessionToken } from "./helpers/helpers";
 
 // POS terminal part 1: the price-preview route and the takeaway path of
@@ -37,17 +38,26 @@ const items = () => [
 
 let pepperoniUnit: number; // 12 inch + extra cheese, in pounds
 let garlicPrice: number;
-let expectedTotal: number;
+let expectedTotal: number; // the items' subtotal (= the takeaway total when takeaway has no service charge/tax)
+let napoliSettings: BillSettingsRow;
+/** The bill by Napoli's OWN settings (service charge, tax, rounding), never a typed number. A preview defaults to dine-in. */
+const billTotal = (subtotalPence: number, kind: "dine_in" | "takeaway") => {
+  const b = computeBill(subtotalPence, kind, napoliSettings, null);
+  if (!b.ok) throw new Error(b.error);
+  return b.bill.totalPence / 100;
+};
 
 const markedOrders = async () => (await db.from("orders").select("id", { count: "exact", head: true }).like("notes", `${RUN_MARKER}%`)).count;
 
 beforeAll(async () => {
   // Expected prices, read from the database independently of the routes.
-  const [pep12, cheese, garlic] = await Promise.all([
+  const [pep12, cheese, garlic, settings] = await Promise.all([
     db.from("item_sizes").select("price").eq("menu_item_id", ITEMS.pepperoni).eq("name", "12 inch").single(),
     db.from("item_options").select("price_delta").eq("restaurant_id", RID).eq("name", "Extra Cheese").single(),
     db.from("menu_items").select("base_price").eq("id", ITEMS.garlicBread).single(),
+    db.from("restaurants").select(BILL_SETTINGS_SELECT).eq("id", RID).single(),
   ]);
+  napoliSettings = settings.data as unknown as BillSettingsRow;
   const unitPence = pence(pep12.data!.price) + pence(cheese.data!.price_delta);
   pepperoniUnit = unitPence / 100;
   garlicPrice = Number(garlic.data!.base_price);
@@ -83,7 +93,7 @@ describe("price-preview", () => {
     const { status, json } = await preview({ items: items() });
     expect(status).toBe(200);
     expect(json.success).toBe(true);
-    expect(json.total).toBe(expectedTotal);
+    expect(json.total).toBe(billTotal(pence(expectedTotal), "dine_in"));
     expect(json.subtotal).toBe(expectedTotal);
     expect(json.lines).toHaveLength(2);
     expect(json.lines[0]).toMatchObject({
@@ -105,7 +115,8 @@ describe("price-preview", () => {
     });
     expect(status).toBe(200);
     expect(json.lines[0].unit_price).toBe(garlicPrice);
-    expect(json.total).toBe((pence(garlicPrice) * 3) / 100);
+    expect(json.subtotal).toBe((pence(garlicPrice) * 3) / 100);
+    expect(json.total).toBe(billTotal(pence(garlicPrice) * 3, "dine_in"));
   });
 
   it("rejects an item that is not on this restaurant's menu, and gives no total", async () => {
@@ -149,7 +160,7 @@ describe("manual-order: takeaway (no table)", () => {
     expect(json.order_type).toBe("takeaway");
     expect(json.source).toBe("walk_in");
     expect(json.table_session_id).toBeNull();
-    expect(json.total).toBe(expectedTotal);
+    expect(json.total).toBe(billTotal(pence(expectedTotal), "takeaway"));
 
     const { data: saved } = await db
       .from("orders")
@@ -165,7 +176,7 @@ describe("manual-order: takeaway (no table)", () => {
     expect(saved!.notes).toBe(RUN_MARKER);
     expect(Number(saved!.subtotal)).toBe(expectedTotal);
     expect(Number(saved!.delivery_fee)).toBe(0);
-    expect(Number(saved!.total)).toBe(expectedTotal);
+    expect(Number(saved!.total)).toBe(billTotal(pence(expectedTotal), "takeaway"));
     expect(saved!.order_items).toHaveLength(2);
     const lineSum = saved!.order_items.reduce((s: number, i: { line_total: number | string }) => s + pence(i.line_total), 0);
     expect(lineSum / 100).toBe(expectedTotal);

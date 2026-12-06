@@ -1,3 +1,4 @@
+import type { OfflineSeat } from "@/lib/offline-queue";
 // The POS cart: ALL of its data and every way it can change, in one place.
 //
 // Deliberately plain: the state is simple JSON (no functions, no prices) and
@@ -24,7 +25,11 @@ export type CartLine = {
   quantity: number;
 };
 
-export type CartTable = { tableId: string; tableNumber: string; sessionId: string };
+/**
+ * sessionId: the server's table session. P10b: a table seated OFFLINE on this device has no session
+ * yet: sessionId "" and `seat` (seat_key = this offline seating; the server seats it on sync).
+ */
+export type CartTable = { tableId: string; tableNumber: string; sessionId: string; seat?: OfflineSeat | null };
 
 export type CartState = {
   orderType: OrderType;
@@ -136,7 +141,7 @@ export function toOrderPayload(restaurantId: string, cart: CartState) {
   return {
     restaurant_id: restaurantId,
     order_type: cart.orderType,
-    table_session_id: cart.orderType === "dine_in" ? (cart.table?.sessionId ?? null) : null,
+    table_session_id: cart.orderType === "dine_in" ? cart.table?.sessionId || null : null,
     customer_name: cart.customerName.trim() || null,
     customer_phone: cart.customerPhone.trim() || null,
     delivery_address: cart.orderType === "delivery" ? cart.deliveryAddress.trim() || null : null,

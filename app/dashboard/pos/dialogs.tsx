@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/money";
 import { addableOrders, busyLabel } from "@/lib/tables";
 import { PrintButtons } from "../print-buttons";
 import { MAX_LINE_QTY, type CartTable, type NewLine } from "./cart-store";
+import { localTableLabel } from "@/lib/offline-local";
 import type { PosItem, PosOrder, PosTable } from "./pos-types";
 
 // The POS popups: choose size + extras, choose (and seat) a table, and the
@@ -237,7 +238,11 @@ export function TableDialog({
   onClose,
   offline = false,
 }: {
-  /** P10: no internet. A free table cannot be seated (that is saved on the server); a seated one can take a new bill. */
+  /**
+   * P10/P10b: no internet. A free table is seated on THIS device only (sent later; other devices do
+   * not see it until then); a server-seated table takes a new bill; a table opened on this device
+   * takes more items on its unsent bill.
+   */
   offline?: boolean;
   restaurantId: string;
   currency: string;
@@ -257,6 +262,16 @@ export function TableDialog({
   const [error, setError] = useState<string | null>(null);
 
   async function seat(table: PosTable) {
+    if (offline) {
+      // Saved with the order on this device; the server seats it on sync (or holds it for review if taken).
+      onPick({
+        tableId: table.id,
+        tableNumber: table.number,
+        sessionId: "",
+        seat: { table_id: table.id, table_number: table.number, party_size: party, seat_key: crypto.randomUUID() },
+      });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -291,6 +306,11 @@ export function TableDialog({
     return (
       <Modal title={`Seat table ${seating.number}`} onClose={onClose}>
         <div className="space-y-5 px-5 py-5">
+          {offline && (
+            <p className="rounded-xl bg-highlight/10 px-3 py-2 text-xs">
+              Offline: this table opens on this device only. Other devices see it after the internet is back.
+            </p>
+          )}
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-semibold">How many people?</p>
@@ -305,7 +325,7 @@ export function TableDialog({
             Back
           </Button>
           <Button variant="primary" size="lg" className="flex-1" onClick={() => seat(seating)} disabled={busy}>
-            {busy ? "Seating..." : "Seat and choose"}
+            {busy ? "Seating..." : offline ? "Seat on this device" : "Seat and choose"}
           </Button>
         </div>
       </Modal>
@@ -322,6 +342,7 @@ export function TableDialog({
           <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {tables.map((t) => {
               const occupied = t.sessionId !== null;
+              const local = offline ? (t.local ?? null) : null;
               return (
                 <li key={t.id}>
                   <button
@@ -329,8 +350,8 @@ export function TableDialog({
                     aria-pressed={selectedId === t.id}
                     onClick={() => {
                       setError(null);
-                      if (occupied) onPickBusy(t);
-                      else if (offline) setError(`Seating table ${t.number} needs the internet. Choose a table that is already seated, or switch to Takeaway.`);
+                      if (local) onPick({ tableId: t.id, tableNumber: t.number, sessionId: "", seat: local.seat });
+                      else if (occupied) onPickBusy(t);
                       else {
                         setParty(Math.min(2, t.seats));
                         setSeating(t);
@@ -339,18 +360,24 @@ export function TableDialog({
                     className={cn(
                       "flex min-h-24 w-full flex-col items-start justify-between gap-2 rounded-2xl border p-3 text-left transition-colors duration-200",
                       selectedId === t.id ? "border-brand-line bg-brand-tint" : "border-line bg-raised hover:border-line-strong",
-                      offline && !occupied && "opacity-50",
+                      local && "border-dashed border-highlight",
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2">
                       <span className="text-lg font-bold">{t.number}</span>
                       <span className="flex items-center gap-1 text-xs text-ink-faint">
                         <Users size={13} aria-hidden />
-                        {occupied ? `${t.partySize}/${t.seats}` : t.seats}
+                        {occupied ? `${t.partySize}/${t.seats}` : local ? `${local.seat.party_size}/${t.seats}` : t.seats}
                       </span>
                     </span>
-                    <Badge tone={occupied ? "preparing" : "ready"} dot>
-                      {t.busy ? busyLabel(t.busy.bill, t.busy.minutes, (n) => formatMoney(n, currency)) : occupied ? "Busy" : "Free"}
+                    <Badge tone={occupied || local ? "preparing" : "ready"} dot>
+                      {local
+                        ? `${localTableLabel(local)} · ${formatMoney(local.total, currency)}`
+                        : t.busy
+                          ? busyLabel(t.busy.bill, t.busy.minutes, (n) => formatMoney(n, currency))
+                          : occupied
+                            ? "Busy"
+                            : "Free"}
                     </Badge>
                   </button>
                 </li>
@@ -359,7 +386,9 @@ export function TableDialog({
           </ul>
         )}
         <p className="text-xs leading-relaxed text-ink-faint">
-          A free table asks for the party size and seats them. A busy table lets you add items to the running bill, or start a separate bill.
+          {offline
+            ? "Offline: a free table is seated on this device only (\"not synced\"). A table seated before the internet went down takes a separate bill. If someone else opened the same table meanwhile, staff choose later: add to that bill or another table."
+            : "A free table asks for the party size and seats them. A busy table lets you add items to the running bill, or start a separate bill."}
         </p>
       </div>
     </Modal>

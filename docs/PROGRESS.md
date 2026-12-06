@@ -24,11 +24,21 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B6 | Shift aur cash drawer, Z-report | DONE, commit ka intezar |
 | B7 | PRA/tax design note (sirf docs) | DONE, commit ka intezar |
 | B8 (P10) | Offline POS (SW, IndexedDB queue, safe sync, needs review) | DONE, commit ka intezar |
+| B8b (P10b) | Offline v2: dine-in/seat, shift open/close, expenses, device_id, takrao review | DONE, commit ka intezar |
+| B8c | Reports/bookings ka cached dikhana | baqi |
 | B9 | Opus review (security, paisa, cost leak) | baqi |
 | B10 | UI polish | baqi |
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B8b / P10b (Offline v2) ka khulasa
+- Status: migration 0036 owner ne run ki (offline_submissions: kind/device_id/review_code/seat_key/table_session_id/shift_id/expense_id; offline_seat_session, create_offline_order_v2_tx, resolve_offline_v2_tx, offline_shift_tx, offline_expense_tx); SW scope "/" (F5, naya tab, "/" aur "/dashboard" offline = saved POS); lint, type-check, build, pure + live tests pass.
+- Faislay: sab offline cheezein /api/staff/offline-sync se (payment bhi), har ek ki key + device_id (order_events offline_synced/offline_payment); tarteeb har shift mein: open -> orders/payments -> expenses -> close; close tab tak nahi jata jab tak pichli cheezein pending hon; require_shift on aur shift band = offline order/payment rukta hai.
+- Faislay (takrao): offline seat wali table server par pehle se khuli = needs_review table_taken, kabhi merge/overwrite nahi; staff: "Add to table's bill" (add_items_to_order_tx lock ke saath) ya "Choose another table"; same seat_key = usi session par; doosre device ka shift open = review, us ka close doosre ke shift par lagu nahi.
+- Baqi masail: add-items ki pricing do jagah (route + lib/order-addition.ts); offline expense ki tareekh device ki aaj ki; shift/expense UI sirf POS par offline mein; browser mein manual check baqi (SW sirf production).
+- Tests: service-worker.pure (vm mein asli sw.js), offline-v2.pure, offline-v2.test (live, throwaway restaurant, raqam settings se).
+- Poora suite: network (Supabase ECONNRESET) ki wajah se 80 fail; 27 failing files akele dobara = sab pass. Napoli par 7% dine-in service charge owner ka faisla (5 Dec): pos-terminal + staff-endpoints ab total Napoli ki settings + computeBill se nikalte hain.
 
 ## B8 / P10 (offline POS) ka khulasa
 - Status: migration 0035 owner ne run ki (offline_submissions, create_offline_order_tx, resolve_offline_order_tx); public/sw.js + manifest, IndexedDB queue (lib/offline-*.ts), banner, /api/staff/offline-snapshot + offline-sync, POS "Save offline" + review panel; lint, type-check, build, naye tests (24 pure + 15 live) pass.

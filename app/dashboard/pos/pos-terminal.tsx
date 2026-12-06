@@ -31,6 +31,8 @@ import type { PosCategory, PosItem, PosOrder, PosTable } from "./pos-types";
 import { useOffline } from "../offline/offline-provider";
 import { priceOffline } from "@/lib/offline-pricing";
 import type { OfflineOrderEntry } from "@/lib/offline-queue";
+import { appendTarget } from "@/lib/offline-local";
+import { OfflineTools } from "./offline-tools";
 import { OfflineQueuePanel, OfflineSentDialog } from "./offline-pos";
 
 // The POS screen. Left: search, category chips and the item tiles. Right: the
@@ -102,13 +104,24 @@ export function PosTerminal({
   const reportNetwork = off?.reportNetwork;
   // Offline: the menu copy saved on this device (refreshed every few minutes online) over the saved page.
   const categories = offline && snap ? snap.categories : pageCategories;
-  const tables: PosTable[] = offline && snap ? snap.tables.map((t) => ({ ...t, busy: null })) : pageTables;
+  // P10b: offline, the saved tables plus what THIS device opened (not on the server yet).
+  const localTables = off?.localTables;
+  const tables: PosTable[] = offline && snap ? snap.tables.map((t) => ({ ...t, busy: null, local: localTables?.get(t.id) ?? null })) : pageTables;
+  // require_shift: offline, no order is taken until a shift is open on this device's view.
+  const shiftBlocked = offline && !!snap?.requireShift && !off?.localShift.open;
   // A refresh needs the server; offline it would throw the cart away.
   const refresh = () => {
     if (!offline) router.refresh();
   };
   const [offlineSent, setOfflineSent] = useState<OfflineOrderEntry | null>(null);
+  const entries = off?.entries;
+
   const [cart, dispatch] = useReducer(cartReducer, undefined, () => ({ ...emptyCart(), table: initialTable }));
+  /** P10b: the unsent bill of a table opened on this device that new items join (no payment on it yet). */
+  const appendTo = useMemo(
+    () => (offline && entries && cart.orderType === "dine_in" && cart.table?.seat ? appendTarget(entries, cart.table.seat.seat_key) : null),
+    [offline, entries, cart.orderType, cart.table],
+  );
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -176,14 +189,18 @@ export function PosTerminal({
       ctrl.abort();
     };
   }, [sig, hasItems, restaurantId, retry, offline, reportNetwork]);
-  // Offline: the provisional bill from the saved menu (same pricing code). Adding to a running bill is online only.
+  // Offline: the provisional bill from the saved menu (same pricing code). Adding to a running SERVER bill is
+  // online only; more items for a table opened on this device go into its unsent bill (priced together).
   const local = useMemo(() => {
     if (!offline || !hasItems) return null;
     if (addTo) return { ok: false as const, error: "Adding to a running bill needs the internet. Tap Change and choose a separate bill." };
-    return priceOffline(snap, { order_type: cart.orderType, discount: toDiscountPayload(cart), items: toItemsPayload(cart.lines) });
-  }, [offline, hasItems, addTo, snap, cart]);
+    const items = appendTo ? [...appendTo.order.items, ...toItemsPayload(cart.lines)] : toItemsPayload(cart.lines);
+    const discount = appendTo ? appendTo.order.discount : toDiscountPayload(cart);
+    return priceOffline(snap, { order_type: cart.orderType, discount, items });
+  }, [offline, hasItems, addTo, snap, cart, appendTo]);
+  // Appending: the cart shows its own new lines; the total is the whole unsent bill of that table.
   const localPriced: Extract<Quote, { ok: true }> | null = local?.ok
-    ? { sig, ok: true, lines: local.lines.map((l) => ({ unit_price: l.lineTotal / l.quantity, line_total: l.lineTotal })), ...local.bill, delivery_fee: 0 }
+    ? { sig, ok: true, lines: local.lines.slice(appendTo?.lines.length ?? 0).map((l) => ({ unit_price: l.lineTotal / l.quantity, line_total: l.lineTotal })), ...local.bill, delivery_fee: 0 }
     : null;
   // Only an answer for exactly the items now in the cart counts.
   const current = offline ? null : quote?.sig === sig ? quote : null;
@@ -215,28 +232,38 @@ export function PosTerminal({
       cart.deliveryAddress.trim() &&
       (deliveryMode !== "area_list" || cart.deliveryArea.trim())
     );
-  const canSend = cart.lines.length > 0 && !!priced && !needsTable && !needsDelivery && !sending;
+  const canSend = cart.lines.length > 0 && !!priced && !needsTable && !needsDelivery && !sending && !shiftBlocked;
 
   // Offline: keep the order on this device (IndexedDB) with its own key and an OFF-#### number.
   async function saveOffline() {
     if (!off || !local?.ok || cart.orderType === "delivery") return;
+    if (shiftBlocked) {
+      setSendError("This restaurant takes orders only in an open shift. Open a shift first (Offline tools).");
+      return;
+    }
     setSending(true);
     setSendError(null);
     try {
       const body = toOrderPayload(restaurantId, cart);
+      const seat = cart.orderType === "dine_in" && !body.table_session_id ? (cart.table?.seat ?? null) : null;
+      const target = appendTo;
       const entry = await off.enqueueOrder({
-        where: cart.orderType === "dine_in" ? `Table ${cart.table?.tableNumber}` : "Takeaway",
-        order: {
-          order_type: cart.orderType,
-          table_session_id: body.table_session_id,
-          customer_name: body.customer_name,
-          customer_phone: body.customer_phone,
-          discount: body.discount,
-          notes: body.notes,
-          items: body.items,
-        },
+        where: cart.orderType === "dine_in" ? `Table ${cart.table?.tableNumber}${seat ? " (opened offline)" : ""}` : "Takeaway",
+        order: target
+          ? { ...target.order, items: [...target.order.items, ...body.items] }
+          : {
+              order_type: cart.orderType,
+              table_session_id: body.table_session_id,
+              seat,
+              customer_name: body.customer_name,
+              customer_phone: body.customer_phone,
+              discount: body.discount,
+              notes: body.notes,
+              items: body.items,
+            },
         lines: local.lines,
         bill: local.bill,
+        appendTo: target?.key ?? null,
       });
       setOfflineSent(entry);
       dispatch({ type: "reset" });
@@ -251,6 +278,12 @@ export function PosTerminal({
 
   async function send() {
     if (offline) return saveOffline();
+    if (cart.table?.seat && !cart.table.sessionId) {
+      // Chosen while offline; the internet is back: seat it properly on the server.
+      dispatch({ type: "setTable", table: null });
+      setSendError("This table was chosen offline. Choose the table again now that the internet is back.");
+      return;
+    }
     setSending(true);
     setSendError(null);
     try {
@@ -360,6 +393,7 @@ export function PosTerminal({
       {/* ---------------- Left: the menu ---------------- */}
       <div className="anim-rise min-w-0">
         <h1 className="mb-4 font-display text-3xl font-semibold tracking-tight">New order</h1>
+        <OfflineTools currency={currency} />
         <OfflineQueuePanel currency={currency} />
 
         <div className="relative">

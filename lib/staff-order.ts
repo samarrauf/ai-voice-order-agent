@@ -110,9 +110,14 @@ export type StaffOrderBuilt = {
  * Prices a staff order from the database and builds the create_order_tx arguments.
  * Saves nothing. `rid` is always the login session's restaurant.
  */
-export async function buildStaffOrder(rid: string, body: StaffOrderBody): Promise<StaffOrderBuilt | StaffOrderFailure> {
+export async function buildStaffOrder(
+  rid: string,
+  body: StaffOrderBody,
+  /** P10b: a dine-in order whose table was seated offline: the session is made by the database later. */
+  opts: { seatPending?: boolean } = {},
+): Promise<StaffOrderBuilt | StaffOrderFailure> {
   // Only a dine-in order belongs to a table, even if a session id was sent.
-  const sessionId = body.order_type === "dine_in" ? body.table_session_id! : null;
+  const sessionId = body.order_type === "dine_in" && !opts.seatPending ? body.table_session_id! : null;
   const isDelivery = body.order_type === "delivery";
   const itemIds = [...new Set(body.items.map((i) => i.menu_item_id))];
   const [sessionRes, itemsRes, optionsRes, settingsRes, areasRes] = await Promise.all([

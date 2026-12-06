@@ -1,11 +1,13 @@
 /* P10 offline POS service worker. Hand written, no library.
  *
  * Registered by the dashboard (app/dashboard/offline/offline-provider.tsx) as /sw.js?v=<build>
- * with scope /dashboard/. A new deploy = a new ?v= = a new worker: it takes over at once and
+ * with scope / (P10b: so a NEW tab on the POS host's "/" or "/dashboard" also opens offline). A new deploy = a new ?v= = a new worker: it takes over at once and
  * deletes the caches of older versions ("clean update").
  *
- *   /dashboard/pos (page)  network first; saved copy when the network is down. Only a real 200
- *                          page is saved (never a login redirect).
+ *   /dashboard/pos (page)  network first; saved copy when the network is down (also on F5 and in a
+ *                          new tab, with or without ?table=). Only a real 200 page is saved (never a
+ *                          login redirect).
+ *   / and /dashboard       network; offline they send the browser to the saved POS (when one is saved).
  *   /_next/static/*        cache first (file names change with every build).
  *   /api/*                 never cached: money and orders always go to the server.
  *   other /dashboard pages network; when it fails, a small "needs the internet" page with a
@@ -17,7 +19,9 @@
 const VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
 const STATIC_CACHE = `pos-static-${VERSION}`;
 const PAGE_CACHE = `pos-pages-${VERSION}`;
-const OFFLINE_PAGES = ["/dashboard/pos"];
+const POS_PATH = "/dashboard/pos";
+// Pages that are only a way into the POS: offline they open the saved POS instead.
+const POS_ENTRY_PATHS = ["/", "/dashboard", "/dashboard/"];
 const NETWORK_WAIT_MS = 6000;
 
 self.addEventListener("install", () => {
@@ -84,14 +88,24 @@ main{max-width:420px;text-align:center}a{display:inline-block;margin-top:16px;pa
   return new Response(html, { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
+const posKey = () => new URL(POS_PATH, self.location.origin).href;
+
+/** The saved POS page: the exact URL first (?table=...), then the plain POS. */
+async function savedPos(url) {
+  const cache = await caches.open(PAGE_CACHE);
+  return (url && (await cache.match(url.href))) || (await cache.match(posKey()));
+}
+
 async function posPage(event) {
   const cache = await caches.open(PAGE_CACHE);
-  const key = new URL(OFFLINE_PAGES[0], self.location.origin).href;
+  const url = new URL(event.request.url);
   const network = fetch(event.request)
     .then(async (res) => {
       // Only a real POS page is saved; a redirect (login) or an error page never is.
       if (res.ok && !res.redirected && res.type === "basic" && (res.headers.get("content-type") || "").includes("text/html")) {
-        await cache.put(key, res.clone());
+        // Always under the plain POS key (any saved POS opens offline); a ?table= page also under its own URL.
+        await cache.put(posKey(), res.clone());
+        if (url.search) await cache.put(url.href, res.clone());
       }
       return res;
     });
@@ -101,11 +115,23 @@ async function posPage(event) {
     if (first) return first;
     // Very slow network: show the saved page now; the network answer still refreshes the copy.
     event.waitUntil(network.catch(() => undefined));
-    const saved = await cache.match(key);
+    const saved = await savedPos(url);
     return saved || (await network);
   } catch {
-    const saved = await cache.match(key);
+    const saved = await savedPos(url);
     return saved || offlinePage();
+  }
+}
+
+/** "/" or "/dashboard": network; offline, the saved POS (a redirect, so the address bar is right). */
+async function posEntry(request, url) {
+  try {
+    return await fetch(request);
+  } catch (e) {
+    if (await savedPos(null)) return Response.redirect(posKey(), 302);
+    // Not a staff device (no POS saved): the dashboard says offline; the public "/" fails as usual.
+    if (url.pathname.startsWith("/dashboard")) return offlinePage();
+    throw e;
   }
 }
 
@@ -119,13 +145,18 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(request));
     return;
   }
-  if (request.mode === "navigate" && url.pathname.startsWith("/dashboard")) {
-    if (OFFLINE_PAGES.includes(url.pathname)) {
-      event.respondWith(posPage(event));
-      return;
-    }
+  if (request.mode !== "navigate") return;
+  if (url.pathname === POS_PATH) {
+    event.respondWith(posPage(event));
+    return;
+  }
+  if (POS_ENTRY_PATHS.includes(url.pathname)) {
+    event.respondWith(posEntry(request, url));
+    return;
+  }
+  if (url.pathname.startsWith("/dashboard/")) {
     // The login page and every other page: network only, with a clear offline answer.
     event.respondWith(fetch(request).catch(() => offlinePage()));
   }
-  // Everything else (React Server Component requests, images...) goes to the network as usual.
+  // Everything else (the public site, test pages, React Server Component requests, images...) goes to the network as usual.
 });

@@ -1,3 +1,4 @@
+import type { LocalTableState } from "@/lib/offline-local";
 // The shapes the POS page (server) hands to the POS screen (browser).
 // Prices here are read straight from the menu tables for DISPLAY on tiles and
 // in the options popup. Cart totals never use them (see price-preview).
@@ -32,4 +33,6 @@ export type PosTable = {
   partySize: number | null;
   /** Live bill of the busy table (from loadFloor): running total, minutes seated and its orders. */
   busy: { bill: number; minutes: number; orders: PosOrder[] } | null;
+  /** P10b offline: this device seated it and has unsent bills there (other devices cannot see it yet). */
+  local?: LocalTableState | null;
 };

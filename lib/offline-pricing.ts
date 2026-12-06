@@ -7,12 +7,22 @@
 
 import { computeBill, pounds, priceLines, type BillSettingsRow, type DbItem, type DbOption, type DiscountInput } from "@/lib/order-pricing";
 import type { PosCategory } from "@/app/dashboard/pos/pos-types";
+import type { StaffRole } from "@/lib/permissions";
 import { toQueueBill, toQueueLines, type OfflineBill, type OfflineLine } from "@/lib/offline-queue";
 
-export const SNAPSHOT_VERSION = 1;
+// 2 = P10b (sections, shift, require_shift, role, expense categories). An older saved copy is ignored.
+export const SNAPSHOT_VERSION = 2;
 
-/** A table as the offline POS needs it: only seated tables can take an offline dine-in order. */
-export type SnapshotTable = { id: string; number: string; seats: number; sessionId: string | null; partySize: number | null };
+/** A table as the offline POS needs it (P10b: a free table can be seated offline on this device). */
+export type SnapshotTable = {
+  id: string;
+  number: string;
+  seats: number;
+  sessionId: string | null;
+  partySize: number | null;
+  sectionId: string | null;
+};
+export type SnapshotSection = { id: string; name: string };
 
 export type OfflineSnapshot = {
   version: typeof SNAPSHOT_VERSION;
@@ -25,6 +35,14 @@ export type OfflineSnapshot = {
   pricing: { items: DbItem[]; options: DbOption[] };
   categories: PosCategory[];
   tables: SnapshotTable[];
+  sections: SnapshotSection[];
+  /** The open shift when the copy was made, and whether payments need one (restaurants.require_shift). */
+  shift: { id: string; openedAt: string } | null;
+  requireShift: boolean;
+  /** The login's role (what the offline screens offer); the server checks again on sync. */
+  role: StaffRole;
+  /** Only for roles that may add expenses (owner); empty otherwise. Names only, never amounts. */
+  expenseCategories: { id: string; name: string }[];
 };
 
 export type OfflineOrderInput = {

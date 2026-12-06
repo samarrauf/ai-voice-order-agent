@@ -79,3 +79,26 @@ export async function nextLocalCounter(): Promise<number> {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+/**
+ * P10b: this device's random id (made once, kept in IndexedDB). Every queued item carries it, so
+ * the server can write "offline, device ..." in its audit. Not a secret and not tied to a person.
+ */
+export async function deviceId(): Promise<string> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("kv", "readwrite");
+    const store = tx.objectStore("kv");
+    let id = "";
+    const get = store.get("device_id");
+    get.onsuccess = () => {
+      if (typeof get.result === "string" && /^[A-Za-z0-9-]{8,64}$/.test(get.result)) id = get.result;
+      else {
+        id = crypto.randomUUID();
+        store.put(id, "device_id");
+      }
+    };
+    tx.oncomplete = () => resolve(id);
+    tx.onerror = () => reject(tx.error);
+  });
+}

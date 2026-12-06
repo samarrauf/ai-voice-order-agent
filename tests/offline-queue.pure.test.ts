@@ -107,8 +107,11 @@ describe("the queue", () => {
     expect(r.body.payments).toEqual([{ key: "pay-key-001", method: "card", amount: 10, reference: "T1" }]);
     const p = payment();
     const rp = requestFor(p);
-    expect(rp.url).toBe("/api/staff/record-payment");
-    expect(rp.body.idempotency_key).toBe(p.payment.key);
+    // P10b: payments go through offline-sync too (device id in the audit); the payment key is the client key.
+    expect(rp.url).toBe("/api/staff/offline-sync");
+    expect(rp.body.action).toBe("payment");
+    expect(rp.body.client_key).toBe(p.payment.key);
+    expect((rp.body.payment as { key: string }).key).toBe(p.payment.key);
     expect(rp.body.order_id).toBe(p.orderId);
   });
 });
@@ -233,6 +236,10 @@ describe("outcomeFor", () => {
       type: "synced",
       orderId: "o1",
       orderNumber: "A7",
+      shiftId: null,
+      expenseId: null,
+      expectedCash: null,
+      difference: null,
     });
     expect(outcomeFor(e, 200, { success: true, duplicate: true, status: "synced", order_id: "o1", order_number: "A7" }).type).toBe("synced");
     expect(outcomeFor(e, 201, { success: true, status: "needs_review", review_reason: "price changed" })).toMatchObject({

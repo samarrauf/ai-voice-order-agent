@@ -3,6 +3,7 @@ import { POST as seatTable } from "@/app/api/staff/seat-table/route";
 import { POST as clearTable } from "@/app/api/staff/clear-table/route";
 import { POST as manualOrder } from "@/app/api/staff/manual-order/route";
 import { SESSION_COOKIE } from "@/lib/session";
+import { BILL_SETTINGS_SELECT, computeBill, type BillSettingsRow } from "@/lib/order-pricing";
 import { ITEMS, RID, db, sessionToken } from "./helpers/helpers";
 
 // Needs migration 0008 applied. Staff routes are called like the dashboard
@@ -32,6 +33,13 @@ let smallTableId: string; // a 2-seater
 let smallTableSeats: number;
 let bookingId: string;
 let expectedSubtotal: number;
+let napoliSettings: BillSettingsRow;
+/** A dine-in bill by Napoli's OWN settings (service charge, tax, rounding), never a typed number. */
+const dineInTotal = (subtotalPence: number) => {
+  const b = computeBill(subtotalPence, "dine_in", napoliSettings, null);
+  if (!b.ok) throw new Error(b.error);
+  return b.bill.totalPence / 100;
+};
 
 /** Seats a party and remembers the session for cleanup. */
 async function seat(table: string, extra: Record<string, unknown> = {}) {
@@ -83,11 +91,13 @@ beforeAll(async () => {
   bookingId = booking!.id;
 
   // Expected subtotal, read from the database independently of the route.
-  const [pep12, cheese, garlic] = await Promise.all([
+  const [pep12, cheese, garlic, settings] = await Promise.all([
     db.from("item_sizes").select("price").eq("menu_item_id", ITEMS.pepperoni).eq("name", "12 inch").single(),
     db.from("item_options").select("price_delta").eq("restaurant_id", RID).eq("name", "Extra Cheese").single(),
     db.from("menu_items").select("base_price").eq("id", ITEMS.garlicBread).single(),
+    db.from("restaurants").select(BILL_SETTINGS_SELECT).eq("id", RID).single(),
   ]);
+  napoliSettings = settings.data as unknown as BillSettingsRow;
   expectedSubtotal =
     ((pence(pep12.data!.price) + pence(cheese.data!.price_delta)) * 2 + pence(garlic.data!.base_price)) / 100;
 });
@@ -252,7 +262,7 @@ describe("manual-order", () => {
     const { status, json } = await order(walkInSession);
     expect(status).toBe(201);
     expect(json.subtotal).toBe(expectedSubtotal);
-    expect(json.total).toBe(expectedSubtotal);
+    expect(json.total).toBe(dineInTotal(pence(expectedSubtotal)));
     expect(json.source).toBe("walk_in");
 
     const { data: saved } = await db
@@ -262,7 +272,8 @@ describe("manual-order", () => {
       .single();
     expect(saved!.source).toBe("walk_in");
     expect(saved!.table_session_id).toBe(walkInSession);
-    expect(Number(saved!.total)).toBe(expectedSubtotal);
+    expect(Number(saved!.subtotal)).toBe(expectedSubtotal);
+    expect(Number(saved!.total)).toBe(dineInTotal(pence(expectedSubtotal)));
     expect(Number(saved!.delivery_fee)).toBe(0);
     expect(saved!.order_items).toHaveLength(2);
     const lineSum = saved!.order_items.reduce((s: number, i: { line_total: number | string }) => s + pence(i.line_total), 0);
@@ -277,7 +288,8 @@ describe("manual-order", () => {
     );
     expect(status).toBe(201);
     const { data: garlic } = await db.from("menu_items").select("base_price").eq("id", ITEMS.garlicBread).single();
-    expect(json.total).toBe(Number(garlic!.base_price));
+    expect(json.subtotal).toBe(Number(garlic!.base_price));
+    expect(json.total).toBe(dineInTotal(pence(garlic!.base_price)));
   });
 
   it("gives a booked table's order the source 'table_booking'", async () => {

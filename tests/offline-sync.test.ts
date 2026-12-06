@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { GET as snapshotRoute } from "@/app/api/staff/offline-snapshot/route";
 import { GET as reviewRoute, POST as syncRoute } from "@/app/api/staff/offline-sync/route";
-import { POST as payRoute } from "@/app/api/staff/record-payment/route";
 import { POST as seatRoute } from "@/app/api/staff/seat-table/route";
 import { BILL_SETTINGS_SELECT, computeBill, type BillSettingsRow } from "@/lib/order-pricing";
 import { memoryStore, outcomeFor, requestFor, syncQueue, type OfflineOrderEntry, type QueueEntry } from "@/lib/offline-queue";
@@ -302,7 +301,7 @@ describe("offline sync: guards", () => {
     }
   });
 
-  it("an offline payment for an order the server already has is recorded once (record-payment key)", async () => {
+  it("an offline payment for an order the server already has is recorded once (its own key; P10b: via offline-sync)", async () => {
     const made = await call(syncRoute, orderBody(), ck.staff);
     const key = `vitest-pay-${randomUUID()}`;
     const entry: QueueEntry = {
@@ -319,8 +318,8 @@ describe("offline sync: guards", () => {
       payment: { key, method: "cash", amount: 5, reference: null, at: new Date().toISOString() },
     };
     const { body } = requestFor(entry);
-    expect((await call(payRoute, body, ck.staff)).status).toBe(201);
-    expect((await call(payRoute, body, ck.staff)).status).toBe(200);
+    expect((await call(syncRoute, body, ck.staff)).status).toBe(201);
+    expect((await call(syncRoute, body, ck.staff)).status).toBe(200);
     expect(await paymentsOf(made.json.order_id)).toHaveLength(1);
   });
 });
