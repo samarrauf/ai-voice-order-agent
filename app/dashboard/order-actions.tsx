@@ -54,12 +54,22 @@ function ReasonPicker({ presets, value, onChange }: { presets: readonly string[]
   );
 }
 
-function MethodPicker({ value, onChange, label }: { value: RefundMethod; onChange: (m: RefundMethod) => void; label: string }) {
+function MethodPicker({
+  value,
+  onChange,
+  label,
+  options = REFUND_METHODS,
+}: {
+  value: RefundMethod;
+  onChange: (m: RefundMethod) => void;
+  label: string;
+  options?: readonly RefundMethod[];
+}) {
   return (
     <div className="space-y-2">
       <p className="text-sm font-semibold">{label}</p>
       <div role="group" aria-label={label} className="grid grid-cols-4 gap-2">
-        {REFUND_METHODS.map((m) => (
+        {options.map((m) => (
           <button key={m} type="button" aria-pressed={value === m} className={chip(value === m)} onClick={() => onChange(m)}>
             {METHOD_LABEL[m]}
           </button>
@@ -85,9 +95,19 @@ async function send(url: string, body: Record<string, unknown>): Promise<{ error
 
 const validReason = (r: string) => r.trim().length >= 3;
 
-export type ActionOrder = { id: string; order_number: string; total: number; paid_amount: number };
+export type ActionOrder = {
+  id: string;
+  order_number: string;
+  total: number;
+  paid_amount: number;
+  /** B9b: what can still be refunded per method (from the board). A refund goes back the way it came in. */
+  refundable?: { method: RefundMethod; pence: number }[];
+};
 
-/** Cancel an order. If money was taken, it becomes "Cancel and refund" with a refund method. */
+const paidByText = (rows: { method: RefundMethod; pence: number }[], currency: string) =>
+  rows.map((r) => `${METHOD_LABEL[r.method]} ${formatMoney(r.pence / 100, currency)}`).join(", ");
+
+/** Cancel an order. If money was taken, it becomes "Cancel and refund": each payment goes back the way it came in. */
 export function CancelDialog({ order, currency, onClose, onDone }: { order: ActionOrder; currency: string; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState("");
   const [method, setMethod] = useState<RefundMethod>("cash");
@@ -95,6 +115,9 @@ export function CancelDialog({ order, currency, onClose, onDone }: { order: Acti
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(() => crypto.randomUUID());
   const refund = order.paid_amount > 0;
+  const paidBy = order.refundable ?? [];
+  // One method: refund that way. Split payment: "original" = each part back its own way.
+  const refundMethod = paidBy.length > 1 ? "original" : paidBy.length === 1 ? paidBy[0].method : method;
 
   async function go() {
     if (busy || !validReason(reason)) return;
@@ -103,7 +126,7 @@ export function CancelDialog({ order, currency, onClose, onDone }: { order: Acti
     const { error: e } = await send("/api/staff/cancel-order", {
       order_id: order.id,
       reason: reason.trim(),
-      ...(refund ? { refund_method: method, idempotency_key: key } : {}),
+      ...(refund ? { refund_method: refundMethod, idempotency_key: key } : {}),
     });
     setBusy(false);
     if (e) setError(e);
@@ -121,7 +144,10 @@ export function CancelDialog({ order, currency, onClose, onDone }: { order: Acti
           <p className="text-sm text-ink-muted">The order stays on the board as Cancelled. It cannot be opened or paid again.</p>
         )}
         <ReasonPicker presets={CANCEL_REASONS} value={reason} onChange={setReason} />
-        {refund && <MethodPicker value={method} onChange={setMethod} label="Refund by" />}
+        {refund && paidBy.length > 0 && (
+          <p className="text-sm text-ink-muted">Refunded the way it was paid: {paidByText(paidBy, currency)}.</p>
+        )}
+        {refund && paidBy.length === 0 && <MethodPicker value={method} onChange={setMethod} label="Refund by" />}
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>
       <div className="flex shrink-0 gap-3 border-t border-line px-5 py-4">
@@ -136,16 +162,26 @@ export function CancelDialog({ order, currency, onClose, onDone }: { order: Acti
   );
 }
 
-/** Refund all or part of the net paid amount. */
+/** Refund all or part of the net paid amount, by a method the order was paid with (up to that method's amount). */
 export function RefundDialog({ order, currency, onClose, onDone }: { order: ActionOrder; currency: string; onClose: () => void; onDone: () => void }) {
+  const paidBy = order.refundable ?? [];
+  const limitFor = (m: RefundMethod) => {
+    const row = paidBy.find((r) => r.method === m);
+    return paidBy.length === 0 ? order.paid_amount : (row?.pence ?? 0) / 100;
+  };
   const [reason, setReason] = useState("");
-  const [method, setMethod] = useState<RefundMethod>("cash");
-  const [amount, setAmount] = useState(order.paid_amount.toFixed(2));
+  const [method, setMethodState] = useState<RefundMethod>(paidBy[0]?.method ?? "cash");
+  const [amount, setAmount] = useState(limitFor(paidBy[0]?.method ?? "cash").toFixed(2));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(() => crypto.randomUUID());
   const n = Number(amount);
-  const valid = validReason(reason) && Number.isFinite(n) && n > 0 && n <= order.paid_amount;
+  const max = limitFor(method);
+  const valid = validReason(reason) && Number.isFinite(n) && n > 0 && n <= max;
+  const setMethod = (m: RefundMethod) => {
+    setMethodState(m);
+    setAmount(limitFor(m).toFixed(2));
+  };
 
   async function go() {
     if (busy || !valid) return;
@@ -172,10 +208,16 @@ export function RefundDialog({ order, currency, onClose, onDone }: { order: Acti
             aria-label="Amount to refund"
             className={cn(field, "text-base font-semibold tabular-nums")}
           />
-          <Button onClick={() => setAmount(order.paid_amount.toFixed(2))}>All</Button>
+          <Button onClick={() => setAmount(max.toFixed(2))}>All</Button>
         </div>
-        {n > order.paid_amount && <ErrorNote>That is more than was paid.</ErrorNote>}
-        <MethodPicker value={method} onChange={setMethod} label="Refund by" />
+        {n > max && <ErrorNote>That is more than was paid by {METHOD_LABEL[method].toLowerCase()}.</ErrorNote>}
+        <MethodPicker
+          value={method}
+          onChange={setMethod}
+          label="Refund by (the way it was paid)"
+          options={paidBy.length > 0 ? paidBy.map((r) => r.method) : REFUND_METHODS}
+        />
+        {paidBy.length > 1 && <p className="text-xs text-ink-muted">Paid by: {paidByText(paidBy, currency)}.</p>}
         <ReasonPicker presets={REFUND_REASONS} value={reason} onChange={setReason} />
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>

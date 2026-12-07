@@ -18,6 +18,8 @@ export type OpenShiftView = {
   notes: string | null;
   /** Only for close_shift roles. */
   totals: ShiftTotals | null;
+  /** B9b: each drawer expense of the shift. Only for close_shift roles (staff get an empty list). */
+  drawerExpenses: { id: string; at: string; category: string; note: string; amount: number }[];
 };
 
 export type ShiftListRow = {
@@ -194,6 +196,19 @@ export function ShiftPanel({ shift, currency, canClose }: { shift: OpenShiftView
           <Row label="Cash payments" value={`+ ${money(t.cash_payments)}`} />
           <Row label="Cash refunds" value={`- ${money(t.cash_refunds)}`} />
           <Row label="Cash expenses (from drawer)" value={`- ${money(t.drawer_expenses)}`} />
+          {shift.drawerExpenses.length > 0 && (
+            <ul aria-label="Drawer expenses" className="mb-1 ml-3 space-y-0.5 border-l border-line pl-3 text-xs text-ink-muted">
+              {shift.drawerExpenses.map((e) => (
+                <li key={e.id} className="flex justify-between gap-3">
+                  <span>
+                    {e.at} · {e.category}
+                    {e.note && <> · {e.note}</>}
+                  </span>
+                  <span className="tabular-nums">- {money(e.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <Row label="Expected cash in drawer" value={money(t.expected_cash)} strong />
           <hr className="my-3 border-line" />
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Not in the drawer</p>

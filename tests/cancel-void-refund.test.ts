@@ -48,7 +48,8 @@ async function takeaway(items = [{ menu_item_id: dishId, quantity: 1 }, { menu_i
 async function paidOrder() {
   const id = await takeaway();
   const total = Number((await orderRow(id)).total);
-  const p = await call(payRoute, { order_id: id, method: "card", amount: total, idempotency_key: key() }, staff);
+  // B9b: paid in cash, so the cash refunds below match the payment method.
+  const p = await call(payRoute, { order_id: id, method: "cash", amount: total, idempotency_key: key() }, staff);
   expect(p.status).toBe(201);
   return { id, total };
 }
@@ -253,7 +254,7 @@ describe("refund", () => {
     expect(a.status).toBe(201);
     expect(a.json).toMatchObject({ payment_status: "partially_refunded", paid_amount: (pence(total) - 300) / 100, refunded_amount: 3 });
     const rest = (pence(total) - 300) / 100;
-    const b = await call(refundRoute, { order_id: id, method: "card", amount: rest, reason: "Overcharged", idempotency_key: key() }, owner);
+    const b = await call(refundRoute, { order_id: id, method: "cash", amount: rest, reason: "Overcharged", idempotency_key: key() }, owner);
     expect(b.status).toBe(201);
     expect(b.json).toMatchObject({ payment_status: "refunded", paid_amount: 0, refunded_amount: total });
     expect((await events(id, "refunded")).map((e) => e.detail.reason).sort()).toEqual(["Overcharged", "Wrong item"]);
@@ -343,7 +344,7 @@ describe("refund", () => {
     await call(refundRoute, { order_id: id, method: "cash", amount: 2, reason: REASON, idempotency_key: key() }, owner);
     const data = await loadPrintData(id, A);
     const r = buildReceipt(data!);
-    expect(r.payments.map((p) => p.label)).toEqual(["Card", "Refund (Cash)"]);
+    expect(r.payments.map((p) => p.label)).toEqual(["Cash", "Refund (Cash)"]);
     expect(r.payments[1].amount.startsWith("-")).toBe(true);
     expect(r.paymentStatus).toBe("partially_refunded");
     expect(pence(r.balanceDue.replace(/[^0-9.]/g, ""))).toBe(0);
@@ -477,7 +478,7 @@ describe("board and reports", () => {
     const c = await takeaway();
     await call(cancelRoute, { order_id: c, reason: "Test order" }, staff);
     const { id: r } = await paidOrder();
-    await call(refundRoute, { order_id: r, method: "card", amount: 2, reason: "Quality problem", idempotency_key: key() }, owner);
+    await call(refundRoute, { order_id: r, method: "cash", amount: 2, reason: "Quality problem", idempotency_key: key() }, owner);
     const v = await takeaway();
     const side = (await itemRows(v)).find((i) => i.menu_item_id === sideId);
     await call(voidRoute, { order_id: v, item_id: side.id, reason: "Item not available" }, owner);
@@ -487,7 +488,7 @@ describe("board and reports", () => {
     expect(bc).toMatchObject({ status: "cancelled", cancel_reason: "Test order" });
     const br = board.find((o) => o.id === r)!;
     expect(br.payment_status).toBe("partially_refunded");
-    expect(br.refunds).toEqual([expect.objectContaining({ amount: 2, method: "card", reason: "Quality problem" })]);
+    expect(br.refunds).toEqual([expect.objectContaining({ amount: 2, method: "cash", reason: "Quality problem" })]);
     const bv = board.find((o) => o.id === v)!;
     expect(bv.items.find((i) => i.name === "Vitest Side")).toMatchObject({ voided: true, void_reason: "Item not available" });
     expect(JSON.stringify(bv)).not.toMatch(/cost|profit/i);

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireStaff, restaurantMismatch } from "@/lib/staff-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { can, type StaffRole } from "@/lib/permissions";
+import { can, minRoleFor, type Capability, type StaffRole } from "@/lib/permissions";
+import { needsRoleText } from "@/lib/offline-queue";
 import { MAX_AMOUNT_ANY_CURRENCY, maxAmountFor } from "@/lib/money";
 import { pence, pounds } from "@/lib/order-pricing";
 import { buildStaffOrder, staffOrderFields, type StaffOrderBody } from "@/lib/staff-order";
@@ -10,7 +11,7 @@ import { SHIFT_ERRORS } from "@/lib/shifts";
 import { shiftRequirement } from "@/lib/shifts-data";
 import { expenseActionSchema } from "@/lib/expenses";
 import { priceAddition } from "@/lib/order-addition";
-import { TABLE_CODES, pickAddTarget, reviewCodeFor, reviewOptions, type TableOrder } from "@/lib/offline-review";
+import { TABLE_CODES, checkedCapability, pickAddTarget, reviewCodeFor, reviewOptions, type TableOrder } from "@/lib/offline-review";
 
 // P10 + P10b: everything the POS queued while the internet was down, sent later one by one by the
 // device (lib/offline-queue.ts, in shift order: open, orders/payments, expenses, close).
@@ -33,6 +34,11 @@ import { TABLE_CODES, pickAddTarget, reviewCodeFor, reviewOptions, type TableOrd
 // POST {action:"resolve"}  create | add_to_table | other_table | discard (owner/manager) | checked.
 // GET                      the review list, with the options the caller's role may use.
 // Cost/profit: never read, stored or returned here.
+//
+// B9b ROLES: the capability check is ALWAYS the CURRENT login's (the session), never anything the
+// device says about who queued it. When the current login lacks it, the answer is 403 with
+// code "needs_role" + need_role (e.g. "manager"): the device keeps the item ("Manager login
+// chahiye") and tries again on a login with that role. Nothing is written in that case.
 
 const text = (max: number) =>
   z
@@ -130,6 +136,12 @@ type Staff = { staffId: string; role: StaffRole };
 
 const fail = (error: string, status: number, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ success: false, error, ...extra }, { status });
+
+/** B9b: the current login may not do this; the device keeps the item for a login with this role. */
+const needsRole = (capability: Capability) => {
+  const role = minRoleFor(capability);
+  return fail(needsRoleText(role), 403, { code: "needs_role", need_role: role });
+};
 
 const PAYMENT_ERRORS: Record<string, string> = {
   order_not_found: "order not found",
@@ -394,7 +406,8 @@ export async function POST(request: Request) {
 // ---------------------------------------------------------------- order
 
 async function syncOrder(rid: string, staff: Staff, body: z.infer<typeof orderAction>) {
-  if (!can(staff.role, "take_order") || (body.payments.length > 0 && !can(staff.role, "take_payment"))) return fail("not allowed", 403);
+  if (!can(staff.role, "take_order")) return needsRole("take_order");
+  if (body.payments.length > 0 && !can(staff.role, "take_payment")) return needsRole("take_payment");
   const who = { staffId: staff.staffId, deviceId: body.device_id };
   const seat = body.order.order_type === "dine_in" && !body.order.table_session_id ? (body.seat ?? null) : null;
 
@@ -571,7 +584,7 @@ async function finishPayments(
 // ---------------------------------------------------------------- payment (order already on the server)
 
 async function syncPayment(rid: string, staff: Staff, body: z.infer<typeof paymentAction>) {
-  if (!can(staff.role, "take_payment")) return fail("not allowed", 403);
+  if (!can(staff.role, "take_payment")) return needsRole("take_payment");
   if (body.payment.key !== body.client_key) return fail("payment key and client key differ", 400);
   const { results, shiftBlocked } = await recordPayments(rid, body.order_id, [body.payment], { staffId: staff.staffId, deviceId: body.device_id });
   if (shiftBlocked) return fail(SHIFT_ERRORS.shift_required, 409, { code: "shift_required" });
@@ -585,7 +598,8 @@ async function syncPayment(rid: string, staff: Staff, body: z.infer<typeof payme
 
 async function syncShift(rid: string, staff: Staff, body: z.infer<typeof shiftAction>) {
   const isClose = body.shift_action === "close";
-  if (!can(staff.role, isClose ? "close_shift" : "take_payment")) return fail("not allowed", 403);
+  const shiftCap = isClose ? "close_shift" : "take_payment";
+  if (!can(staff.role, shiftCap)) return needsRole(shiftCap);
   const cur = await supabaseAdmin.from("restaurants").select("currency").eq("id", rid).maybeSingle();
   if (cur.error || !cur.data) throw cur.error ?? new Error("restaurant not found");
   if (body.amount > maxAmountFor(cur.data.currency)) return fail("amount is more than the limit for this currency", 400);
@@ -683,7 +697,7 @@ async function syncShift(rid: string, staff: Staff, body: z.infer<typeof shiftAc
 // ---------------------------------------------------------------- expense
 
 async function syncExpense(rid: string, staff: Staff, body: z.infer<typeof expenseAction>) {
-  if (!can(staff.role, "manage_expenses")) return fail("not allowed", 403);
+  if (!can(staff.role, "manage_expenses")) return needsRole("manage_expenses");
   const cur = await supabaseAdmin.from("restaurants").select("currency").eq("id", rid).maybeSingle();
   if (cur.error || !cur.data) throw cur.error ?? new Error("restaurant not found");
   const parsed = expenseActionSchema(cur.data.currency).safeParse({ ...body.expense, action: "add" });
@@ -732,8 +746,9 @@ async function resolve(rid: string, staff: Staff, body: z.infer<typeof resolveAc
   const who = { staffId: staff.staffId, deviceId: sub.device_id };
 
   if (body.decision === "checked") {
-    const need = sub.kind === "expense" ? "manage_expenses" : sub.kind === "shift_close" ? "close_shift" : "take_payment";
-    if (!can(staff.role, need)) return fail("not allowed", 403);
+    // B9b: never plain staff (owner/manager; expense = owner). checkedCapability is the one rule (lib/offline-review.ts).
+    const need = checkedCapability(sub.kind);
+    if (!can(staff.role, need)) return needsRole(need);
     if (sub.kind === "order" && !sub.order_id) return fail("no order was made for this yet; create it or discard it", 409);
     const up = await supabaseAdmin
       .from("offline_submissions")

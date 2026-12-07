@@ -3,7 +3,7 @@ import { DEFAULT_CURRENCY } from "@/lib/money";
 import { can } from "@/lib/permissions";
 import { formatPlacedAt } from "@/lib/receipt";
 import { requireCapabilityPage } from "@/lib/staff-page";
-import { listShifts, loadOpenShift, loadShiftTotals, staffNames } from "@/lib/shifts-data";
+import { listShifts, loadDrawerExpenseLines, loadOpenShift, loadShiftTotals, staffNames } from "@/lib/shifts-data";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { ShiftPanel, ShiftList, type ShiftListRow, type OpenShiftView } from "./shift-panel";
 
@@ -21,7 +21,7 @@ async function loadPage(rid: string, manager: boolean) {
     if (restaurant.error || !restaurant.data) throw new Error(restaurant.error?.message ?? "restaurant not found");
     const currency = restaurant.data.currency ?? DEFAULT_CURRENCY;
     const timeZone = restaurant.data.timezone || "Europe/London";
-    const totals = open && manager ? await loadShiftTotals(rid, open) : null;
+    const [totals, expenseLines] = open && manager ? await Promise.all([loadShiftTotals(rid, open), loadDrawerExpenseLines(rid, open)]) : [null, []];
     const names = await staffNames(rid, [open?.opened_by ?? null, ...past.flatMap((s) => [s.opened_by, s.closed_by])]);
 
     const openView: OpenShiftView | null = open && {
@@ -31,6 +31,7 @@ async function loadPage(rid: string, manager: boolean) {
       openingFloat: open.opening_float,
       notes: open.notes,
       totals,
+      drawerExpenses: expenseLines.map((l) => ({ ...l, at: formatPlacedAt(l.at, timeZone) })),
     };
     const rows: ShiftListRow[] = past
       .filter((s) => s.status === "closed")

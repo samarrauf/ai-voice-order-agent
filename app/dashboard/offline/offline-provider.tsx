@@ -22,6 +22,7 @@ import {
   type OfflineShiftEntry,
   type QueueEntry,
   type QueueStore,
+  type QueuedBy,
   type SendOutcome,
 } from "@/lib/offline-queue";
 import type { OfflineSnapshot } from "@/lib/offline-pricing";
@@ -185,6 +186,8 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
   const [syncing, setSyncing] = useState(false);
   const [blocked, setBlocked] = useState<string | null>(null);
   const running = useRef(false);
+  // B9b: who queues an item, for display only (the server checks the login at sync time).
+  const queuedBy = useMemo<QueuedBy>(() => ({ userId, username: null, role }), [userId, role]);
 
   const reload = useCallback(async () => {
     try {
@@ -356,6 +359,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
         key: crypto.randomUUID(),
         restaurantId,
         deviceId: device,
+        queuedBy,
         createdAt: new Date().toISOString(),
         status: "pending",
         attempts: 0,
@@ -374,7 +378,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
       await reload();
       return entry;
     },
-    [restaurantId, reload],
+    [restaurantId, reload, queuedBy],
   );
 
   const addPayment = useCallback(
@@ -392,6 +396,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
           key: payment.key,
           restaurantId,
           deviceId: device,
+          queuedBy,
           createdAt: payment.at,
           status: "pending",
           attempts: 0,
@@ -409,7 +414,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
       await reload();
       return next;
     },
-    [restaurantId, reload],
+    [restaurantId, reload, queuedBy],
   );
 
   const enqueuePayment = useCallback(
@@ -420,6 +425,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
         key: p.key,
         restaurantId,
         deviceId: await getDeviceId(),
+        queuedBy,
         createdAt: at,
         status: "pending",
         attempts: 0,
@@ -431,7 +437,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
       });
       await reload();
     },
-    [restaurantId, reload],
+    [restaurantId, reload, queuedBy],
   );
 
   const localShift = useMemo(() => localShiftState(snapshot?.shift ?? null, mine), [snapshot, mine]);
@@ -447,6 +453,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
         key: crypto.randomUUID(),
         restaurantId,
         deviceId: await getDeviceId(),
+        queuedBy,
         createdAt: new Date().toISOString(),
         status: "pending",
         attempts: 0,
@@ -463,7 +470,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
       await reload();
       return entry;
     },
-    [restaurantId, snapshot, reload],
+    [restaurantId, snapshot, reload, queuedBy],
   );
 
   const enqueueExpense = useCallback(
@@ -473,6 +480,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
         key: crypto.randomUUID(),
         restaurantId,
         deviceId: await getDeviceId(),
+        queuedBy,
         createdAt: new Date().toISOString(),
         status: "pending",
         attempts: 0,
@@ -485,7 +493,7 @@ export function OfflineProvider({ restaurantId, userId, role, children }: { rest
       await reload();
       return entry;
     },
-    [restaurantId, reload],
+    [restaurantId, reload, queuedBy],
   );
 
   const removeEntry = useCallback(

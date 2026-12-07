@@ -266,7 +266,8 @@ describe("offline sync: needs review (never a silent new total)", () => {
     expect(r.json.order_id).toBeTruthy();
     expect(await paymentsOf(r.json.order_id)).toHaveLength(0);
     expect((await call(syncRoute, { action: "resolve", client_key: body.client_key, decision: "discard" }, ck.owner)).status).toBe(409);
-    const ok = await call(syncRoute, { action: "resolve", client_key: body.client_key, decision: "checked" }, ck.staff);
+    // B9b: "checked" is owner/manager only (the actor is a manager now; the rest of the test is unchanged).
+    const ok = await call(syncRoute, { action: "resolve", client_key: body.client_key, decision: "checked" }, ck.manager);
     expect(ok.status).toBe(200);
     expect((await submission(A, body.client_key)).status).toBe("resolved");
   });

@@ -183,6 +183,31 @@ export function ExpensesManager({
               <Plus size={16} />
             </Button>
           </form>
+          {/* B9b: rename a category, or switch it off (no new expenses; old ones keep it). */}
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer select-none text-ink-muted">Manage categories</summary>
+            <ul className="mt-2 grid gap-1">
+              {categories.map((c) => (
+                <li key={c.id} className="flex items-center gap-2">
+                  <span className={cn("min-w-0 flex-1 truncate", !c.active && "text-ink-faint line-through")}>{c.name}</span>
+                  <Button
+                   
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      const name = window.prompt("New name for this category", c.name);
+                      if (name && name.trim() && name.trim() !== c.name) void send({ action: "category_rename", id: c.id, name }, "Category renamed.");
+                    }}
+                  >
+                    Rename
+                  </Button>
+                  <Button variant="ghost" disabled={busy} onClick={() => void send({ action: "category_active", id: c.id, active: !c.active }, c.active ? "Category switched off." : "Category switched on.")}>
+                    {c.active ? "Switch off" : "Switch on"}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </details>
           {msg && (
             <p role="status" className={cn("mt-3 rounded-xl border px-3 py-2 text-sm", msg.ok ? "border-line" : "border-danger/30 bg-danger/12 text-danger")}>
               {msg.text}

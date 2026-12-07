@@ -8,6 +8,8 @@ import { printBillHref } from "@/lib/print-links";
 import {
   OFFLINE_METHODS,
   balanceOf,
+  needsRoleEntries,
+  needsRoleText,
   offlineReceiptText,
   type OfflineMethod,
   type OfflineOrderEntry,
@@ -16,6 +18,7 @@ import {
 import { useOffline, type ReviewRow } from "../offline/offline-provider";
 import { ErrorNote, Modal, Stepper } from "./dialogs";
 import { OPTION_LABELS, type ReviewOption } from "@/lib/offline-review";
+import { ROLE_LABELS } from "@/lib/permissions";
 import { FIELD } from "./pay-methods";
 
 // P10 offline POS pieces: the "saved offline" popup, the offline payment form, the 80mm text
@@ -260,6 +263,8 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
   const [moving, setMoving] = useState<ReviewRow | null>(null);
   if (!off) return null;
   const shown = off.entries.slice(0, 12);
+  // B9b: items this login may not send (e.g. a manager's shift close on a waiter's login).
+  const waitingForRole = needsRoleEntries(off.entries, off.restaurantId);
   if (shown.length === 0 && off.reviews.length === 0) return null;
 
   async function resolve(r: ReviewRow, decision: ReviewOption, table?: { id: string; party: number }) {
@@ -307,6 +312,26 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
         Offline items on this device
       </h2>
       {message && <p className="rounded-xl bg-sage/15 px-3 py-2 text-sm">{message}</p>}
+
+      {waitingForRole.length > 0 && (
+        <div role="status" className="rounded-xl border border-highlight/40 bg-highlight/10 p-3 text-sm">
+          <p className="flex flex-wrap items-center gap-2 font-semibold">
+            <TriangleAlert size={15} aria-hidden />
+            {[...new Set(waitingForRole.map((e) => needsRoleText(e.needsRole!)))].join(" · ")}
+          </p>
+          <p className="mt-1 text-ink-muted">
+            Saved on this device and kept safe. This login cannot send them; log in on this device with that role and they are sent. Everything else keeps syncing.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {waitingForRole.map((e) => (
+              <li key={e.key} className="tabular-nums">
+                {entryTitle(e, currency).title} <span className="text-ink-muted">{entryTitle(e, currency).detail}</span>
+                {e.queuedBy && <span className="text-xs text-ink-faint"> · queued by {e.queuedBy.username ?? ROLE_LABELS[e.queuedBy.role].toLowerCase()}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {off.reviews.length > 0 && (
         <ul className="space-y-2">

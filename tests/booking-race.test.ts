@@ -1,6 +1,15 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST } from "@/app/api/tools/create-booking/route";
-import { RID, RUN_MARKER, callTool, db } from "./helpers/helpers";
+import { RUN_MARKER, callTool, db } from "./helpers/helpers";
+import { createBookingRestaurant, deleteBookingRestaurant } from "./helpers/booking-restaurant";
+
+// B9b: runs on a throwaway "vitest-run-" restaurant with the same fixed layout as Napoli's seed
+// (helpers/booking-restaurant.ts), never on Napoli's live tables, sessions or settings.
+let RID: string;
+beforeAll(async () => {
+  RID = (await createBookingRestaurant("race")).id;
+});
+afterAll(() => deleteBookingRestaurant(RID));
 
 // DOUBLE-BOOKING RACE: several callers book at the same moment. The database
 // function must hand each table out only once. Needs 0006_bookings.sql and

@@ -261,7 +261,8 @@ describe("conflict decision (another device opened the table)", () => {
   it("price change on a takeaway: create at today's price; a made order with a payment problem: checked", () => {
     expect(reviewOptions({ kind: "order", code: "price_changed", hasOrder: false, tableOpen: false, dineIn: false }, "staff")).toEqual(["create"]);
     expect(reviewOptions({ kind: "order", code: "price_changed", hasOrder: false, tableOpen: true, dineIn: true }, "staff")).toEqual(["add_to_table", "other_table", "create"]);
-    expect(reviewOptions({ kind: "order", code: "payment", hasOrder: true, tableOpen: false, dineIn: false }, "staff")).toEqual(["checked"]);
+    // B9b: "checked" is owner/manager only (actor changed from staff to manager).
+    expect(reviewOptions({ kind: "order", code: "payment", hasOrder: true, tableOpen: false, dineIn: false }, "manager")).toEqual(["checked"]);
   });
 
   it("shift and expense reviews: only the role that may do it marks it checked", () => {

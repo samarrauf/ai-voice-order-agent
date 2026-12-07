@@ -4,7 +4,7 @@ import { brandingFromRow, readableOn } from "@/lib/branding";
 import { DEFAULT_CURRENCY, formatMoney } from "@/lib/money";
 import { formatPlacedAt, safeLogoUrl } from "@/lib/receipt";
 import { DIFFERENCE_LABELS, differenceKind, methodRows, nonCashNet } from "@/lib/shifts";
-import { loadShift, loadShiftTotals, staffNames } from "@/lib/shifts-data";
+import { loadDrawerExpenseLines, loadShift, loadShiftTotals, staffNames } from "@/lib/shifts-data";
 import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { PrintControls } from "../../print-controls";
@@ -41,7 +41,7 @@ export default async function ZReportPage({
     );
   }
 
-  const [restaurant, totals, names] = await Promise.all([
+  const [restaurant, totals, names, expenseLines] = await Promise.all([
     supabaseAdmin
       .from("restaurants")
       .select("name, tagline, parent_group_name, logo_url, address_line, city, postcode, phone, currency, timezone, theme_primary, theme_accent")
@@ -49,6 +49,8 @@ export default async function ZReportPage({
       .maybeSingle(),
     loadShiftTotals(rid, shift),
     staffNames(rid, [shift.opened_by, shift.closed_by]),
+    // B9b: each drawer expense (this page is close_shift only: owner/manager).
+    loadDrawerExpenseLines(rid, shift),
   ]);
   const r = restaurant.data ?? {};
   const brand = brandingFromRow(r);
@@ -121,6 +123,9 @@ export default async function ZReportPage({
             <div className="row"><span>+ Cash payments</span><span>{money(totals.cash_payments)}</span></div>
             <div className="row"><span>- Cash refunds</span><span>{money(totals.cash_refunds)}</span></div>
             <div className="row"><span>- Cash expenses</span><span>{money(totals.drawer_expenses)}</span></div>
+            {expenseLines.map((e) => (
+              <div key={e.id} className="row detail"><span>{e.category}{e.note ? ` · ${e.note}` : ""}</span><span>-{money(e.amount)}</span></div>
+            ))}
           </>
         )}
         <div className="row row-total"><span>Expected cash</span><span>{money(shift.expected_cash ?? 0)}</span></div>

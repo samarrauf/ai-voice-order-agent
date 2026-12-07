@@ -57,5 +57,11 @@ export function can(role: StaffRole | null | undefined, capability: Capability):
   return (CAPABILITIES[capability] as readonly StaffRole[]).includes(role);
 }
 
+/** B9b: the lowest role that has `capability` (staff < manager < owner). Shown as "Manager login chahiye". */
+export function minRoleFor(capability: Capability): StaffRole {
+  for (const role of ["staff", "manager", "owner"] as const) if (can(role, capability)) return role;
+  return "owner";
+}
+
 /** Labels for the Staff page. */
 export const ROLE_LABELS: Record<StaffRole, string> = { owner: "Owner", manager: "Manager", staff: "Staff" };

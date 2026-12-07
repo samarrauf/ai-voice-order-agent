@@ -116,6 +116,10 @@ export function menuActionSchema(currency?: string | null) {
     z.object({ ...base, action: z.literal("item_archive"), id }).strict(),
     z.object({ ...base, action: z.literal("category_restore"), id }).strict(),
     z.object({ ...base, action: z.literal("item_restore"), id }).strict(),
+    // B9b: cost of a SHARED extra (a category's or restaurant-wide). null = clear. Owner only (view_cost).
+    z
+      .object({ ...base, action: z.literal("option_cost"), option_id: id, cost_price: costSchema(currency).refine((v) => v !== undefined, "cost_price is required") })
+      .strict(),
   ]);
 }
 export type MenuAction = z.infer<ReturnType<typeof menuActionSchema>>;

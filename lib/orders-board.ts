@@ -1,5 +1,6 @@
 import "server-only";
 import { can, type StaffRole } from "@/lib/permissions";
+import { refundableByMethod, type RefundMethod } from "@/lib/order-adjust";
 import { lineProfit, orderProfit, type LineCost } from "@/lib/profit";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { loadThankYouSettings, thankYouAllowed, thankYouFor } from "@/lib/thankyou";
@@ -35,6 +36,8 @@ export type BoardOrder = {
   refunded_amount: number;
   cancel_reason: string | null;
   refunds: BoardRefund[];
+  /** B9b: what can still be refunded per payment method (a refund goes back the way it came in). */
+  refundable: { method: RefundMethod; pence: number }[];
   created_at: string;
   /** Items were added to this running order and the kitchen has not finished it yet. */
   has_new_items: boolean;
@@ -127,6 +130,7 @@ export async function loadBoardOrders(restaurantId: string, role: StaffRole, lim
         .filter((p) => p.kind === "refund")
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
         .map((p) => ({ amount: Number(p.amount), method: p.method, reason: p.refund_reason, created_at: p.created_at })),
+      refundable: refundableByMethod(o.order_payments ?? [], o.paid_amount),
       created_at: o.created_at,
       ...(thanks && thankYouAllowed(o.status)
         ? {

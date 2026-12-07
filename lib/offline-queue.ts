@@ -18,7 +18,14 @@
 //     close (and anything after a shift open that has not gone yet) waits until what came before
 //     it has been sent, so expected cash is worked out with every queued payment and expense in.
 
+//   - B9b: every entry says who queued it (queuedBy: user id, name, role) for DISPLAY only; it is
+//     never sent. The server checks the CURRENT login's role. If that login may not send an entry
+//     (403 code needs_role), the entry is kept pending with needsRole set ("Manager login chahiye"),
+//     the others keep going, and it is tried again on every run (it goes once a login with that
+//     role is on this device). It is never rejected or deleted for that reason.
+
 import { formatMoney } from "@/lib/money";
+import { ROLE_LABELS, isStaffRole, type StaffRole } from "@/lib/permissions";
 
 export type OfflineMethod = "cash" | "card" | "other";
 export const OFFLINE_METHODS: readonly OfflineMethod[] = ["cash", "card", "other"];
@@ -53,7 +60,12 @@ type EntryBase = {
   attempts: number;
   lastError: string | null;
   syncedAt: string | null;
+  /** B9b: who queued it, for display only (never sent; the server checks the current login). Older entries may not have one. */
+  queuedBy?: QueuedBy;
+  /** B9b: the current login may not send this; it waits for a login with this role. */
+  needsRole?: StaffRole;
 };
+export type QueuedBy = { userId: string; username: string | null; role: StaffRole };
 export type OfflineOrderEntry = EntryBase & {
   kind: "order";
   /** OFF-0001: the number on the provisional receipt until the real order number comes back. */
@@ -157,6 +169,8 @@ export type SendOutcome =
   | { type: "needs_review"; reason: string; orderId?: string | null; orderNumber?: string | null; shiftId?: string | null }
   /** Refused for good (bad data, another restaurant's login, already paid...). This entry stops; the rest go on. */
   | { type: "rejected"; error: string }
+  /** B9b: this login's role may not send it. Kept pending (marked), the rest go on, tried again later. */
+  | { type: "needs_role"; role: StaffRole; error: string }
   /** Server trouble or "open a shift first": stays pending, the rest go on. */
   | { type: "retry"; error: string; orderId?: string | null; orderNumber?: string | null }
   /** No network: the run stops; everything stays pending. */
@@ -217,6 +231,10 @@ export function outcomeFor(entry: QueueEntry, status: number, json: Json): SendO
   const error = text(json?.error, `server answered ${status}`);
   if (status === 401) return { type: "login" };
   if (status === 403 && /password_change_required/.test(error)) return { type: "login" };
+  if (status === 403 && json?.code === "needs_role") {
+    const role: StaffRole = isStaffRole(json.need_role) && json.need_role !== "staff" ? json.need_role : "manager";
+    return { type: "needs_role", role, error: needsRoleText(role) };
+  }
   if (status === 403) return { type: "rejected", error: "Saved under another restaurant's login; log in to that restaurant to send it." };
   const orderId = typeof json?.order_id === "string" ? json.order_id : null;
   const orderNumber = typeof json?.order_number === "string" ? json.order_number : null;
@@ -245,11 +263,20 @@ export function outcomeFor(entry: QueueEntry, status: number, json: Json): SendO
   return { type: "rejected", error };
 }
 
+/** "Manager login chahiye" / "Owner login chahiye". */
+export const needsRoleText = (role: StaffRole) => `${ROLE_LABELS[role]} login chahiye`;
+
+/** B9b: this restaurant's entries waiting for a login with a higher role (the POS card lists them). */
+export const needsRoleEntries = (entries: readonly QueueEntry[], restaurantId: string) =>
+  entries.filter((e) => isMine(e, restaurantId) && e.status === "pending" && e.needsRole);
+
 export type SyncResult = {
   synced: number;
   review: number;
   rejected: number;
   retry: number;
+  /** B9b: entries kept for a login with a higher role. */
+  needsRole: number;
   stopped: null | "offline" | "login";
   /** Why some entries wait (e.g. no open shift). */
   blocked: string | null;
@@ -301,7 +328,7 @@ export async function syncQueue(
   send: (entry: QueueEntry) => Promise<SendOutcome>,
   now: () => Date = () => new Date(),
 ): Promise<SyncResult> {
-  const result: SyncResult = { synced: 0, review: 0, rejected: 0, retry: 0, stopped: null, blocked: null };
+  const result: SyncResult = { synced: 0, review: 0, rejected: 0, retry: 0, needsRole: 0, stopped: null, blocked: null };
   const queue = orderForSync(unsent(await store.list()).filter((e) => isMine(e, restaurantId)));
   const pendingKeys = new Set(queue.map((e) => e.key));
   for (let i = 0; i < queue.length; i++) {
@@ -337,7 +364,15 @@ export async function syncQueue(
       next.difference = outcome.difference ?? null;
     }
     if (next.kind === "expense" && outcome.type === "synced" && outcome.expenseId) next.serverExpenseId = outcome.expenseId;
+    if (outcome.type !== "needs_role" && outcome.type !== "retry") delete next.needsRole;
     switch (outcome.type) {
+      case "needs_role":
+        // Kept on the device, still pending (so a later shift close still waits for it); never rejected.
+        next.status = "pending";
+        next.needsRole = outcome.role;
+        next.lastError = outcome.error;
+        result.needsRole++;
+        break;
       case "synced":
         // A payment added during the send goes out next run (same key: the server dedupes).
         next.status = changedMeanwhile ? "pending" : "synced";

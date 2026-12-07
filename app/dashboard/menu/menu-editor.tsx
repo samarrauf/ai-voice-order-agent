@@ -28,6 +28,8 @@ export type EditorArchived = {
   items: { id: string; name: string; category: string; categoryArchived: boolean }[];
 };
 export type EditorCategory = { id: string; name: string; visible: boolean; items: EditorItem[] };
+/** B9b: an extra shared by a category or the whole restaurant (owner only: its cost is set here). */
+export type SharedExtra = { id: string; group_name: string; name: string; price_delta: number; scope: string; cost_price: number | null };
 
 const input =
   "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
@@ -60,10 +62,13 @@ export function MenuEditor({
   currency,
   archived,
   showCost = false,
+  sharedExtras = [],
 }: {
   categories: EditorCategory[];
   currency: string;
   archived: EditorArchived;
+  /** Owner only (view_cost); empty for everyone else. */
+  sharedExtras?: SharedExtra[];
   /** view_cost (owner): show and send the Cost fields. Everyone else never sees or sends them. */
   showCost?: boolean;
 }) {
@@ -225,6 +230,7 @@ export function MenuEditor({
           </ul>
         )}
       </Card>
+      {showCost && sharedExtras.length > 0 && <SharedExtrasCost extras={sharedExtras} currency={currency} busy={busy} send={send} />}
       {(archived.categories.length > 0 || archived.items.length > 0) && (
         <Card className="lg:col-span-4">
           <CardHeader title="Archived" hint="Old orders keep their saved names and prices." />
@@ -262,6 +268,54 @@ type OptionRow = { group_name: string; name: string; price_delta: string; max_se
 
 const costText = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 const costValue = (v: string) => (v.trim() === "" ? null : Number(v));
+
+/** B9b: owner sets the cost of shared extras (a category's or restaurant-wide). Empty = cost not set. */
+function SharedExtrasCost({
+  extras,
+  currency,
+  busy,
+  send,
+}: {
+  extras: SharedExtra[];
+  currency: string;
+  busy: boolean;
+  send: (body: Record<string, unknown>) => Promise<{ ok: boolean }>;
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(extras.map((e) => [e.id, costText(e.cost_price)])));
+  return (
+    <Card className="lg:col-span-4">
+      <CardHeader title="Shared extras: cost" hint="Extras of a whole category or of every dish. Only you (owner) see costs." />
+      <ul className="divide-y divide-line">
+        {extras.map((e) => {
+          const value = draft[e.id] ?? "";
+          const changed = value.trim() !== costText(e.cost_price);
+          return (
+            <li key={e.id} className="flex flex-wrap items-center gap-3 py-2">
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="font-semibold">{e.name}</span> <span className="text-ink-faint">({e.group_name}, {e.scope})</span>
+                <span className="ml-2 text-ink-muted">price {formatMoney(e.price_delta, currency)}</span>
+              </span>
+              <label className="flex items-center gap-2 text-sm">
+                <span className="text-ink-muted">Cost</span>
+                <input
+                  className={`${input} w-28`}
+                  inputMode="decimal"
+                  value={value}
+                  placeholder="not set"
+                  aria-label={`Cost of ${e.name}`}
+                  onChange={(ev) => setDraft((d) => ({ ...d, [e.id]: ev.target.value }))}
+                />
+              </label>
+              <Button disabled={busy || !changed} onClick={() => void send({ action: "option_cost", option_id: e.id, cost_price: costValue(value) })}>
+                Save
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
 
 function ItemForm({
   item,

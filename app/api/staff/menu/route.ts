@@ -297,5 +297,36 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ success: true, id: result.id });
     }
+
+    case "option_cost": {
+      // B9b: a shared extra (no menu_item_id: a category's or the whole restaurant's).
+      // A dish's own extras get their cost in the dish editor (item_save). Never logged, never returned.
+      if (!can(auth.staff.role, "view_cost")) return fail("forbidden", 403);
+      const opt = await supabaseAdmin
+        .from("item_options")
+        .select("id")
+        .eq("id", body.option_id)
+        .eq("restaurant_id", rid)
+        .is("menu_item_id", null)
+        .maybeSingle();
+      if (opt.error) return fail("could not save", 500);
+      if (!opt.data) return fail("not_found", 404);
+      const cost = body.cost_price ?? null;
+      const existing = await supabaseAdmin.from("menu_costs").select("id").eq("item_option_id", opt.data.id).eq("restaurant_id", rid).maybeSingle();
+      if (existing.error) return fail("could not save", 500);
+      const write =
+        cost === null
+          ? existing.data
+            ? await supabaseAdmin.from("menu_costs").delete().eq("id", existing.data.id).eq("restaurant_id", rid)
+            : { error: null }
+          : existing.data
+            ? await supabaseAdmin.from("menu_costs").update({ cost_price: cost, updated_by: staffId, updated_at: new Date().toISOString() }).eq("id", existing.data.id).eq("restaurant_id", rid)
+            : await supabaseAdmin.from("menu_costs").insert({ restaurant_id: rid, item_option_id: opt.data.id, cost_price: cost, updated_by: staffId });
+      if (write.error) {
+        console.error("menu: option cost save failed", write.error.message);
+        return fail(write.error.code === "23505" ? "try_again" : "could not save", write.error.code === "23505" ? 409 : 500);
+      }
+      return NextResponse.json({ success: true });
+    }
   }
 }

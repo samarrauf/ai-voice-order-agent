@@ -109,6 +109,7 @@ export const DIFFERENCE_LABELS = { short: "Short", over: "Over", exact: "Exact" 
 /** Error codes from the API (and the database) with the words staff see. */
 export const SHIFT_ERRORS = {
   shift_required: "Open a shift before taking a payment (Shifts page: enter the opening float).",
+  cash_refund_shift_required: "Open a shift before a cash refund: the cash comes out of the drawer (Shifts page: enter the opening float).",
   already_open: "A shift is already open. Close it first.",
   already_closed: "This shift is already closed.",
   shift_not_found: "Shift not found.",

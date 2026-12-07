@@ -160,3 +160,6 @@ Khatre:
 15. Reports mein accountant ko kya chahiye: rozana/mahana tax, rate aur method ke hisab se, invoice list export (kis format mein)?
 16. Kya PRA E-IMS se judne ke liye **approved/licensed integrator ya certified software** zaroori hai? Agar haan: hamara software kaise approve ho (fees, waqt, test), ya kisi approved integrator ke zariye judna parega?
 17. Purane POS se switch: naya POS ID chahiye ya purana transfer hoga? Purane ko band/de-register kaise karna hai, aur invoice number ka silsila kahan se shuru ho? (section 6b)
+
+## 10. Khula sawal: order par tax snapshot (B9b)
+Aaj order par sirf `tax_amount` saved hota hai, tax ka **rate aur basis** (kis rate se, kis method par, inclusive ya upar se) nahi. Agar baad mein restaurant ki tax settings badlein to purane order ka hisab dobara dikhana mushkil hoga. Faisla B9b mein: abhi kuch nahi badla (koi migration ya code nahi). PRA ka design (Design B) final hone par order par ek tax snapshot (rate, method, basis) save karne ka faisla saath hi kiya jaye.

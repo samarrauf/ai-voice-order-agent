@@ -1,6 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST as checkAvailability } from "@/app/api/tools/check-availability/route";
-import { RID, RUN_MARKER, callTool, db } from "./helpers/helpers";
+import { RUN_MARKER, callTool, db } from "./helpers/helpers";
+import { createBookingRestaurant, deleteBookingRestaurant } from "./helpers/booking-restaurant";
+
+// B9b: runs on a throwaway "vitest-run-" restaurant with the same fixed layout as Napoli's seed
+// (helpers/booking-restaurant.ts), never on Napoli's live tables, sessions or settings.
+let RID: string;
+beforeAll(async () => {
+  RID = (await createBookingRestaurant("busy")).id;
+});
+afterAll(() => deleteBookingRestaurant(RID));
 
 // Needs migration 0012_booking_busy_statuses.sql (plus 0006, 0008, 0011).
 //

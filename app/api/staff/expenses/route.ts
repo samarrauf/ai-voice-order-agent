@@ -4,7 +4,7 @@ import { requireCapability, restaurantMismatch } from "@/lib/staff-auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 // Expenses (B2). Capability manage_expenses (owner only; manager and staff get 403).
-// Body: { action: "add" | "void" | "category_add", ... }
+// Body: { action: "add" | "void" | "category_add" | "category_rename" | "category_active", ... }
 //   - The restaurant comes from the login. A different restaurant_id in the body = 403.
 //   - add: the category must be one of this restaurant's active categories (the database
 //     also refuses a category of another restaurant, migration 0025).
@@ -85,6 +85,19 @@ export async function POST(request: Request) {
         return fail("could not save", 500);
       }
       return NextResponse.json({ success: true, id: ins.data.id }, { status: 201 });
+    }
+
+    case "category_rename":
+    case "category_active": {
+      const patch = body.action === "category_rename" ? { name: body.name } : { is_active: body.active };
+      const upd = await supabaseAdmin.from("expense_categories").update(patch).eq("id", body.id).eq("restaurant_id", rid).select("id");
+      if (upd.error) {
+        if (upd.error.code === "23505") return fail("duplicate_name", 409);
+        console.error("expenses: category update failed", upd.error.message);
+        return fail("could not save", 500);
+      }
+      if (upd.data.length === 0) return fail("not_found", 404);
+      return NextResponse.json({ success: true });
     }
   }
 }

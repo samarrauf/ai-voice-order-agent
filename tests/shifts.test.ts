@@ -240,10 +240,14 @@ describe("require_shift", () => {
     expect(direct.error?.message).toMatch(/shift_required/);
   });
 
-  it("a refund is still allowed without a shift", async () => {
+  // B9b (owner's decision): cash comes out of the drawer, so with require_shift on a cash refund needs an open shift.
+  it("a cash refund without a shift is refused with a clear message, nothing recorded", async () => {
     const id = (await db.from("order_payments").select("order_id").eq("restaurant_id", A).eq("amount", 4).single()).data!.order_id;
     const r = await call(refundRoute, { order_id: id, method: "cash", amount: 1, reason: "Price fix", idempotency_key: key() }, ck.owner);
-    expect(r.status).toBe(201);
+    expect(r.status).toBe(409);
+    expect(r.json.code).toBe("shift_required");
+    expect(r.json.error).toMatch(/open a shift/i);
+    expect((await db.from("order_payments").select("id").eq("order_id", id).eq("kind", "refund")).data).toHaveLength(0);
   });
 
   it("after opening a shift the payment goes through and is on the new shift", async () => {

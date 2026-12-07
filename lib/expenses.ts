@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localParts, zonedMidnight, type RangeKey } from "@/lib/dashboard-stats";
+import { localParts, periodFor, zonedMidnight, type RangeKey } from "@/lib/dashboard-stats";
 import { maxAmountFor } from "@/lib/money";
 
 // Expenses (B2, capability manage_expenses = owner). Validation and date ranges.
@@ -44,6 +44,9 @@ export function expenseActionSchema(currency?: string | null) {
       .strict(),
     z.object({ ...base, action: z.literal("void"), id: z.guid(), reason: z.string().trim().min(1, "a reason is required").max(200) }).strict(),
     z.object({ ...base, action: z.literal("category_add"), name: z.string().trim().min(1, "name is required").max(60) }).strict(),
+    // B9b: rename, and switch off/on (a switched-off category takes no new expenses; old ones keep it).
+    z.object({ ...base, action: z.literal("category_rename"), id: z.guid(), name: z.string().trim().min(1, "name is required").max(60) }).strict(),
+    z.object({ ...base, action: z.literal("category_active"), id: z.guid(), active: z.boolean() }).strict(),
   ]);
 }
 export type ExpenseAction = z.infer<ReturnType<typeof expenseActionSchema>>;
@@ -88,11 +91,17 @@ export function expenseFilter(params: { from?: string; to?: string; category?: s
   return { from, to, category };
 }
 
-/** The Home range pills as whole days (today / last 7 days / this month), up to now. */
-export function rangeForHome(range: RangeKey, now: Date, timeZone: string): ProfitRange {
-  const today = todayKey(now, timeZone);
+/**
+ * The Home range pills as whole BUSINESS days (today / last 7 days / this month), up to now.
+ * B9b: orders start at the business_day_start (minutes, 0 = midnight), the same instant as
+ * Home's sales figures and the Reports page; expenses keep their plain dates.
+ */
+export function rangeForHome(range: RangeKey, now: Date, timeZone: string, dayStartMinutes = 0): ProfitRange {
+  const p = localParts(now, timeZone);
+  const local = todayKey(now, timeZone);
+  const today = p.h * 60 + p.mi < dayStartMinutes ? addDays(local, -1) : local;
   const fromDate = range === "today" ? today : range === "7d" ? addDays(today, -6) : `${today.slice(0, 8)}01`;
-  return { ...rangeForDates(fromDate, today, timeZone), to: now };
+  return { ...rangeForDates(fromDate, today, timeZone), from: periodFor(range, now, timeZone, dayStartMinutes).start, to: now };
 }
 
 export const DEFAULT_EXPENSE_CATEGORIES = [

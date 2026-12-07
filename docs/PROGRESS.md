@@ -27,10 +27,18 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B8b (P10b) | Offline v2: dine-in/seat, shift open/close, expenses, device_id, takrao review | DONE, commit ka intezar |
 | B8c (P10c) | Reports/Bookings/Menu offline (sirf parhna, cached copy) | DONE, commit ka intezar |
 | B9 | Phase B review (security, paisa, cost leak) | DONE (fixes), commit ka intezar; baqi masail neeche |
+| B9b | Review faislay: refund method, offline queue roles, drawer expense privacy, test isolation, Home business day | DONE, commit ka intezar |
 | B10 | UI polish | baqi |
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B9b (review faislay) ka khulasa
+- Status: migration 0038 owner ne run ki (record_refund_tx, cancel_order_tx, shift trigger: method_mismatch/method_overrefund/shift_required, event par no_shift). Lint, type-check, pure + live tests pass.
+- Faislay: refund usi method se jis se payment hui, har method apni had tak (split par bhi), card refund drawer cash nahi ghatata; cancel "original" = har method ka hissa wapas. require_shift on = cash refund ke liye khuli shift; off = order_events mein no_shift. Offline queue mein queuer ka user/role (sirf dikhane ko); server mojooda login ki capability dekhta hai, kami ho to item "Manager login chahiye" ke saath queue mein rehta hai (POS par card). Payment-review "checked" sirf owner/manager.
+- Faislay: drawer expense lines sirf owner/manager ko (staff endpoints mein lines nahi, leak test). Home Today/7d/month ab business_day_start se (Reports jaisa). Menu par owner shared extras (category/sab dishes) ki cost set karta hai; Expenses par category rename/band. 5 booking/staff live tests ab throwaway restaurant par (tests/helpers/booking-restaurant.ts).
+- Baqi masail: order par tax snapshot (docs/pra-tax-design.md section 10, abhi kuch nahi); band shift close ke baad wali offline cheezein intezar karti hain (jaan boojh kar); POS "needs role" card browser mein dekha nahi gaya.
+- Tests: refund-method (pure+live), offline-roles (pure+live), drawer-expenses, home-business-day.pure, shared-extras-cost; offline-sync/offline-v2 mein checked actor manager; cancel-void-refund aur shifts mein manzoor shuda setup tabdeeli.
 
 ## B9 (Phase B review) ka khulasa
 - Status: 5 hisson ka review (permissions/tenant, cost leak, paisa, offline sync, DB). Cost/profit leak: koi nahi; cross-tenant: koi nahi. Migration 0037 (search_menu, find_free_table, create_booking_tx par anon/authenticated EXECUTE revoke) owner ke run karne par.

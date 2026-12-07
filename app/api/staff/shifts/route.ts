@@ -4,12 +4,13 @@ import { maxAmountFor } from "@/lib/money";
 import { pounds, pence } from "@/lib/order-pricing";
 import { requireCapability, restaurantMismatch } from "@/lib/staff-auth";
 import { SHIFT_ERRORS, shiftActionSchema } from "@/lib/shifts";
-import { loadOpenShift, loadShiftTotals } from "@/lib/shifts-data";
+import { loadDrawerExpenseLines, loadOpenShift, loadShiftTotals, shiftForStaff } from "@/lib/shifts-data";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 // B6: shifts and cash drawer.
 //
-// GET  -> { shift: open shift or null, totals: live totals (close_shift roles only) }
+// GET  -> { shift: open shift or null, totals: live totals (close_shift roles only),
+//          drawer_expense_lines: each drawer expense of the shift (close_shift roles only, B9b) }
 // POST { action: "open", opening_float, notes? }              capability take_payment (every role)
 // POST { action: "close", shift_id, counted_cash, notes? }    capability close_shift (owner/manager)
 //
@@ -38,8 +39,12 @@ export async function GET(request: Request) {
   try {
     const shift = await loadOpenShift(rid);
     // Expected cash is for the people who count the drawer (owner/manager), not for everyone.
-    const totals = shift && can(auth.staff.role, "close_shift") ? await loadShiftTotals(rid, shift) : null;
-    return NextResponse.json({ success: true, shift, totals });
+    if (!shift || !can(auth.staff.role, "close_shift")) {
+      // B9b: staff get the shift itself only: no expected cash, no expense lines, no category or note.
+      return NextResponse.json({ success: true, shift: shift ? shiftForStaff(shift) : null, totals: null });
+    }
+    const [totals, lines] = await Promise.all([loadShiftTotals(rid, shift), loadDrawerExpenseLines(rid, shift)]);
+    return NextResponse.json({ success: true, shift, totals, drawer_expense_lines: lines });
   } catch (e) {
     console.error("shifts GET:", e);
     return fail("could not load the shift", 500);

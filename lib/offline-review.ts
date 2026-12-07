@@ -6,7 +6,7 @@
 // held ("needs review") and staff choose: add its items to that table's running bill, or put it
 // on another free table. Either way ONE order (the row is locked) and every payment by its key.
 
-import { can, type StaffRole } from "@/lib/permissions";
+import { can, type Capability, type StaffRole } from "@/lib/permissions";
 
 export const REVIEW_CODES = [
   "table_taken",
@@ -45,17 +45,27 @@ export type ReviewFacts = {
   dineIn: boolean;
 };
 
+/**
+ * B9b: who may mark a review "checked" (= "the money/shift was sorted out by hand"). Never
+ * plain staff: an order/payment or shift-open review needs an owner or manager (refund_payment
+ * is the owner+manager money capability), a shift close needs close_shift, an expense the owner.
+ */
+export function checkedCapability(kind: ReviewFacts["kind"]): Capability {
+  if (kind === "expense") return "manage_expenses";
+  if (kind === "shift_close") return "close_shift";
+  return "refund_payment";
+}
+
 /** The buttons staff see for one review row, for their role. Order of the list = order on screen. */
 export function reviewOptions(f: ReviewFacts, role: StaffRole): ReviewOption[] {
   const out: ReviewOption[] = [];
   if (f.kind !== "order") {
     // Shift / expense: nothing to create; the person who can deal with it marks it checked.
-    const who = f.kind === "expense" ? "manage_expenses" : f.kind === "shift_close" ? "close_shift" : "take_payment";
-    if (can(role, who)) out.push("checked");
+    if (can(role, checkedCapability(f.kind))) out.push("checked");
     return out;
   }
   if (f.hasOrder) {
-    if (can(role, "take_payment")) out.push("checked");
+    if (can(role, checkedCapability(f.kind))) out.push("checked");
     return out;
   }
   if (can(role, "take_order")) {

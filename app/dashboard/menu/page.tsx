@@ -3,7 +3,7 @@ import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
 import { loadCostsById } from "@/lib/profit-data";
-import { MenuEditor, type EditorCategory, type EditorItem, type EditorArchived } from "./menu-editor";
+import { MenuEditor, type EditorCategory, type EditorItem, type EditorArchived, type SharedExtra } from "./menu-editor";
 
 // Menu editor. Capability menu_edit (owner + manager, lib/permissions.ts); staff are sent
 // back to /dashboard. The restaurant comes from the login. Archived categories and items
@@ -36,7 +36,7 @@ export default async function MenuPage() {
 
   // Cost (B2): only view_cost (owner) loads menu_costs; a manager's page never contains a cost.
   const showCost = can(me.role, "view_cost");
-  const [cats, options, restaurant, archivedCats, archivedItems, costs] = await Promise.all([
+  const [cats, options, restaurant, archivedCats, archivedItems, costs, shared] = await Promise.all([
     supabaseAdmin
       .from("menu_categories")
       .select(
@@ -65,9 +65,19 @@ export default async function MenuPage() {
       .not("archived_at", "is", null)
       .order("archived_at", { ascending: false }),
     showCost ? loadCostsById(rid).then((m) => ({ data: m, error: null }), (e) => ({ data: null, error: e })) : Promise.resolve({ data: null, error: null }),
+    // B9b: shared extras (a category's or restaurant-wide), only loaded for the owner (their cost is edited here).
+    showCost
+      ? supabaseAdmin
+          .from("item_options")
+          .select("id, category_id, group_name, name, price_delta, menu_categories ( name )")
+          .eq("restaurant_id", rid)
+          .is("menu_item_id", null)
+          .order("group_name")
+          .order("name")
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
-  if (cats.error || options.error || restaurant.error || archivedCats.error || archivedItems.error || costs.error) {
+  if (cats.error || options.error || restaurant.error || archivedCats.error || archivedItems.error || costs.error || shared.error) {
     console.error("menu page: could not load", cats.error?.message ?? options.error?.message ?? restaurant.error?.message);
     return (
       <div className="anim-rise">
@@ -119,6 +129,17 @@ export default async function MenuPage() {
     ),
   }));
 
+  const sharedExtras: SharedExtra[] = costMap
+    ? (shared.data as unknown as { id: string; category_id: string | null; group_name: string; name: string; price_delta: number | string; menu_categories: { name: string } | null }[]).map((o) => ({
+        id: o.id,
+        group_name: o.group_name,
+        name: o.name,
+        price_delta: Number(o.price_delta),
+        scope: o.category_id ? `category ${o.menu_categories?.name ?? "?"}` : "every dish",
+        cost_price: costMap.get(o.id) ?? null,
+      }))
+    : [];
+
   const archived: EditorArchived = {
     categories: archivedCats.data.map((c) => ({ id: c.id, name: c.name })),
     items: (archivedItems.data as unknown as { id: string; name: string; menu_categories: { name: string; archived_at: string | null } | null }[]).map((i) => ({
@@ -132,7 +153,7 @@ export default async function MenuPage() {
   return (
     <div className="anim-rise">
       <PageHeader title="Menu" subtitle="Categories, dishes, sizes, extras and photos. Changes reach the POS and the voice agent straight away." />
-      <MenuEditor categories={categories} currency={restaurant.data?.currency ?? "GBP"} archived={archived} showCost={showCost} />
+      <MenuEditor categories={categories} currency={restaurant.data?.currency ?? "GBP"} archived={archived} showCost={showCost} sharedExtras={sharedExtras} />
     </div>
   );
 }

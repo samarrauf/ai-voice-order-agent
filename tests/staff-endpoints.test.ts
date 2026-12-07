@@ -4,7 +4,14 @@ import { POST as clearTable } from "@/app/api/staff/clear-table/route";
 import { POST as manualOrder } from "@/app/api/staff/manual-order/route";
 import { SESSION_COOKIE } from "@/lib/session";
 import { BILL_SETTINGS_SELECT, computeBill, type BillSettingsRow } from "@/lib/order-pricing";
-import { ITEMS, RID, db, sessionToken } from "./helpers/helpers";
+import { db, sessionToken } from "./helpers/helpers";
+import { createBookingRestaurant, deleteBookingRestaurant } from "./helpers/booking-restaurant";
+
+// B9b: runs on a throwaway "vitest-run-" restaurant (12 tables like Napoli's seed, a small menu with a
+// sized pizza, a category extra and a side, its own 7% dine-in service charge). Never on Napoli's
+// live tables, sessions, menu or settings. Every expected amount comes from THIS restaurant's settings.
+let RID: string;
+const ITEMS = { pepperoni: "", garlicBread: "" };
 
 // Needs migration 0008 applied. Staff routes are called like the dashboard
 // would: with the login cookie (or without it, to prove they refuse).
@@ -18,7 +25,7 @@ async function callStaff(
   cookie: string | null | undefined = undefined, // undefined = valid login, null = no cookie
 ): Promise<{ status: number; json: Record<string, any> }> {
   const headers: Record<string, string> = { "content-type": "application/json" };
-  if (cookie !== null) headers.cookie = `${SESSION_COOKIE}=${cookie ?? await sessionToken()}`;
+  if (cookie !== null) headers.cookie = `${SESSION_COOKIE}=${cookie ?? await sessionToken(RID)}`;
   const res = await handler(
     new Request("http://localhost/api/staff/test", { method: "POST", headers, body: JSON.stringify(body) }),
   );
@@ -64,6 +71,30 @@ const defaultItems = () => [
 ];
 
 beforeAll(async () => {
+  RID = (await createBookingRestaurant("staff-ep", { tax_rate_percent: 0, service_charge_percent: 7, service_charge_applies_to: "dine_in" })).id;
+  const pizzas = await db.from("menu_categories").insert({ restaurant_id: RID, name: "Pizzas" }).select("id").single();
+  const sides = await db.from("menu_categories").insert({ restaurant_id: RID, name: "Garlic Breads" }).select("id").single();
+  if (pizzas.error || sides.error) throw pizzas.error ?? sides.error;
+  const items = await db
+    .from("menu_items")
+    .insert([
+      { restaurant_id: RID, category_id: pizzas.data.id, name: "Pepperoni", base_price: 8.99 },
+      { restaurant_id: RID, category_id: sides.data.id, name: "Garlic Bread", base_price: 3.99 },
+    ])
+    .select("id, name");
+  if (items.error) throw items.error;
+  ITEMS.pepperoni = items.data.find((i) => i.name === "Pepperoni")!.id;
+  ITEMS.garlicBread = items.data.find((i) => i.name === "Garlic Bread")!.id;
+  const sizes = await db.from("item_sizes").insert([
+    { menu_item_id: ITEMS.pepperoni, name: "10 inch", price: 8.99, is_default: false, sort_order: 1 },
+    { menu_item_id: ITEMS.pepperoni, name: "12 inch", price: 10.99, is_default: true, sort_order: 2 },
+  ]);
+  if (sizes.error) throw sizes.error;
+  const extra = await db
+    .from("item_options")
+    .insert({ restaurant_id: RID, category_id: pizzas.data.id, group_name: "Extra toppings", name: "Extra Cheese", price_delta: 1, max_select: 12 });
+  if (extra.error) throw extra.error;
+
   // Two tables with nobody sitting at them right now, so real sessions are never touched.
   const { data: tables } = await db.from("restaurant_tables").select("id, seats").eq("restaurant_id", RID);
   const { data: open } = await db.from("table_sessions").select("table_id").is("cleared_at", null);
@@ -109,6 +140,7 @@ afterAll(async () => {
     await db.from("table_sessions").delete().in("id", sessionIds);
   }
   await db.from("bookings").delete().eq("menu_preferences", "vitest-staff-endpoints");
+  await deleteBookingRestaurant(RID);
 });
 
 describe("login required (no dashboard cookie -> 401)", () => {

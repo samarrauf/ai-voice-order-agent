@@ -96,11 +96,26 @@ function offsetAt(t: number, timeZone: string): number {
 
 /** The instant of local 00:00 on y-m-d in `timeZone` (works across daylight saving changes). */
 export function zonedMidnight(y: number, m: number, d: number, timeZone: string): Date {
-  const guess = Date.UTC(y, m - 1, d);
+  return zonedAt(y, m, d, 0, timeZone);
+}
+
+/** The instant of local clock time `minutes` (after midnight) on y-m-d in `timeZone`. */
+function zonedAt(y: number, m: number, d: number, minutes: number, timeZone: string): Date {
+  const guess = Date.UTC(y, m - 1, d, 0, minutes);
   let t = guess - offsetAt(guess, timeZone);
   const again = offsetAt(t, timeZone);
   if (guess - again !== t) t = guess - again;
   return new Date(t);
+}
+
+/**
+ * B9b: the BUSINESS date of an instant (like lib/reports.ts businessDateOf): before the
+ * restaurant's business_day_start (minutes after midnight) it is still the day before.
+ * dayStartMinutes = 0 -> the plain local calendar date.
+ */
+function businessParts(date: Date, timeZone: string, dayStartMinutes: number): { y: number; m: number; d: number } {
+  const p = localParts(date, timeZone);
+  return p.h * 60 + p.mi < dayStartMinutes ? shiftDay(p.y, p.m, p.d, -1) : { y: p.y, m: p.m, d: p.d };
 }
 
 function shiftDay(y: number, m: number, d: number, days: number): { y: number; m: number; d: number } {
@@ -122,25 +137,26 @@ export type Period = {
  * today = since local midnight (compared with yesterday up to the same time);
  * 7d = the last 7 local days including today (compared with the 7 before);
  * month = since the 1st (compared with the same stretch of last month).
+ * B9b: days are BUSINESS days (dayStartMinutes = business_day_start), exactly like the
+ * Reports page (lib/reports.ts reportPeriod), so Home and Reports show the same Today.
  */
-export function periodFor(range: RangeKey, now: Date, timeZone: string): Period {
-  const p = localParts(now, timeZone);
+export function periodFor(range: RangeKey, now: Date, timeZone: string, dayStartMinutes = 0): Period {
+  const p = businessParts(now, timeZone, dayStartMinutes);
+  const at = (x: { y: number; m: number; d: number }) => zonedAt(x.y, x.m, x.d, dayStartMinutes, timeZone);
   if (range === "today") {
-    const start = zonedMidnight(p.y, p.m, p.d, timeZone);
-    const y = shiftDay(p.y, p.m, p.d, -1);
-    const prevStart = zonedMidnight(y.y, y.m, y.d, timeZone);
-    return { start, end: now, prevStart, prevEnd: new Date(prevStart.getTime() + (now.getTime() - start.getTime())) };
+    const start = at(p);
+    const prevStart = at(shiftDay(p.y, p.m, p.d, -1));
+    const prevEnd = new Date(Math.min(prevStart.getTime() + (now.getTime() - start.getTime()), start.getTime()));
+    return { start, end: now, prevStart, prevEnd };
   }
   if (range === "7d") {
-    const s = shiftDay(p.y, p.m, p.d, -6);
-    const ps = shiftDay(p.y, p.m, p.d, -13);
-    const start = zonedMidnight(s.y, s.m, s.d, timeZone);
-    return { start, end: now, prevStart: zonedMidnight(ps.y, ps.m, ps.d, timeZone), prevEnd: start };
+    const start = at(shiftDay(p.y, p.m, p.d, -6));
+    return { start, end: now, prevStart: at(shiftDay(p.y, p.m, p.d, -13)), prevEnd: start };
   }
-  const start = zonedMidnight(p.y, p.m, 1, timeZone);
+  const start = at({ y: p.y, m: p.m, d: 1 });
   const py = p.m === 1 ? p.y - 1 : p.y;
   const pm = p.m === 1 ? 12 : p.m - 1;
-  const prevStart = zonedMidnight(py, pm, 1, timeZone);
+  const prevStart = at({ y: py, m: pm, d: 1 });
   // Same stretch of last month, but never beyond the start of this month (last month may be shorter).
   const prevEnd = new Date(Math.min(prevStart.getTime() + (now.getTime() - start.getTime()), start.getTime()));
   return { start, end: now, prevStart, prevEnd };
@@ -265,25 +281,38 @@ const DAY_TO_HOUR = 22;
  * 10-22 unless orders fall outside), per day for "7d" and "month". Buckets follow the
  * restaurant's time zone: an order at 23:30 UTC is already "tomorrow" in Karachi.
  */
-export function salesSeries(orders: readonly StatsOrder[], range: RangeKey, period: Period, timeZone: string, now: Date = period.end): SeriesPoint[] {
+export function salesSeries(
+  orders: readonly StatsOrder[],
+  range: RangeKey,
+  period: Period,
+  timeZone: string,
+  now: Date = period.end,
+  dayStartMinutes = 0,
+): SeriesPoint[] {
   const current = orders.filter((o) => !isExcludedStatus(o.status) && inside(o, period.start, period.end));
   if (range === "today") {
-    const byHour = new Array<number>(24).fill(0);
-    let first = DAY_FROM_HOUR;
-    let last = DAY_TO_HOUR;
+    // B9b: the hours run in business-day order: from the business_day_start hour round to
+    // the hour before it, so 00:00-05:59 come AFTER 23:00 for a 06:00 start. Slot i = clock hour (startHour + i) % 24.
+    const startHour = Math.floor(dayStartMinutes / 60) % 24;
+    const slot = (h: number) => (h - startHour + 24) % 24;
+    const bySlot = new Array<number>(24).fill(0);
+    let first = slot(DAY_FROM_HOUR);
+    let last = slot(DAY_TO_HOUR);
+    if (first > last) [first, last] = [0, 23]; // the usual 10-22 window wraps the day start: show the whole day
     for (const o of current) {
-      const h = localParts(new Date(o.created_at), timeZone).h;
-      byHour[h] += orderSalesPence(o);
-      first = Math.min(first, h);
-      last = Math.max(last, h);
+      const i = slot(localParts(new Date(o.created_at), timeZone).h);
+      bySlot[i] += orderSalesPence(o);
+      first = Math.min(first, i);
+      last = Math.max(last, i);
     }
     const out: SeriesPoint[] = [];
-    for (let h = first; h <= last; h++) {
-      out.push({ key: String(h), label: String(h).padStart(2, "0"), title: `${String(h).padStart(2, "0")}:00`, salesPence: byHour[h] });
+    for (let i = first; i <= last; i++) {
+      const hh = String((startHour + i) % 24).padStart(2, "0");
+      out.push({ key: String((startHour + i) % 24), label: hh, title: `${hh}:00`, salesPence: bySlot[i] });
     }
     return out;
   }
-  const today = localParts(now, timeZone);
+  const today = businessParts(now, timeZone, dayStartMinutes);
   const days: { y: number; m: number; d: number }[] = [];
   if (range === "7d") {
     for (let i = 6; i >= 0; i--) days.push(shiftDay(today.y, today.m, today.d, -i));
@@ -292,7 +321,7 @@ export function salesSeries(orders: readonly StatsOrder[], range: RangeKey, peri
   }
   const sums = new Map(days.map((x) => [dayKey(x.y, x.m, x.d), 0]));
   for (const o of current) {
-    const p = localParts(new Date(o.created_at), timeZone);
+    const p = businessParts(new Date(o.created_at), timeZone, dayStartMinutes);
     const k = dayKey(p.y, p.m, p.d);
     if (sums.has(k)) sums.set(k, (sums.get(k) ?? 0) + orderSalesPence(o));
   }
@@ -331,8 +360,11 @@ export function buildSalesReport(input: {
   range: RangeKey;
   now: Date;
   timeZone: string;
+  /** B9b: the restaurant's business_day_start in minutes (0 = midnight), the same as Reports. */
+  dayStartMinutes?: number;
 }): SalesReport {
-  const period = periodFor(input.range, input.now, input.timeZone);
+  const ds = input.dayStartMinutes ?? 0;
+  const period = periodFor(input.range, input.now, input.timeZone, ds);
   const current = totalsFor(input.orders, period.start, period.end);
   const previous = totalsFor(input.orders, period.prevStart, period.prevEnd);
   const percent = current.billedPence > 0 ? Math.min(100, Math.round((current.paidPence / current.billedPence) * 100)) : 0;
@@ -344,7 +376,7 @@ export function buildSalesReport(input: {
       orders: pctChange(current.orders, previous.orders),
       average: pctChange(current.averagePence, previous.averagePence),
     },
-    series: salesSeries(input.orders, input.range, period, input.timeZone, input.now),
+    series: salesSeries(input.orders, input.range, period, input.timeZone, input.now, ds),
     types: typeShares(input.orders, period.start, period.end),
     topItems: topItems(input.items),
     collected: { percent, paidPence: current.paidPence, billedPence: current.billedPence },

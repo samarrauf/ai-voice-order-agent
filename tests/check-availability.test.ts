@@ -1,6 +1,15 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { POST } from "@/app/api/tools/check-availability/route";
-import { RID, RUN_MARKER, callTool, db } from "./helpers/helpers";
+import { RUN_MARKER, callTool, db } from "./helpers/helpers";
+import { createBookingRestaurant, deleteBookingRestaurant } from "./helpers/booking-restaurant";
+
+// B9b: runs on a throwaway "vitest-run-" restaurant with the same fixed layout as Napoli's seed
+// (helpers/booking-restaurant.ts), never on Napoli's live tables, sessions or settings.
+let RID: string;
+beforeAll(async () => {
+  RID = (await createBookingRestaurant("avail")).id;
+});
+afterAll(() => deleteBookingRestaurant(RID));
 
 // Needs 0006_bookings.sql and seed_tables.sql applied to the Supabase project.
 // Each test uses its own far-future date, so tests never see each other's bookings.

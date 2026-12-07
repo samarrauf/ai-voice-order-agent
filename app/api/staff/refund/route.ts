@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { MAX_AMOUNT_ANY_CURRENCY } from "@/lib/money";
 import { pence, pounds } from "@/lib/order-pricing";
 import { REFUND_METHODS, reasonSchema } from "@/lib/order-adjust";
+import { SHIFT_ERRORS } from "@/lib/shifts";
 
 // Staff action: refund part or all of what was paid on an order (B4b). Owner/manager only
 // (capability refund_payment).
@@ -17,6 +18,11 @@ import { REFUND_METHODS, reasonSchema } from "@/lib/order-adjust";
 //
 // Double click: the same idempotency_key on the same order records nothing new; it must
 // be the SAME refund (amount and method), otherwise 409.
+//
+// B9b (migration 0038): the method must be one the order was paid with, and at most what
+// that method paid (409 method_mismatch / 400 method_overrefund). A cash refund with
+// require_shift on and no open shift = 409 shift_required. No shift otherwise = allowed,
+// and the 'refunded' event says no_shift: true.
 
 const bodySchema = z.object({
   // Optional: older dashboard tabs still send it. The restaurant itself comes from the login session.
@@ -28,7 +34,8 @@ const bodySchema = z.object({
   idempotency_key: z.string().trim().min(8).max(100),
 });
 
-const fail = (error: string, status: number) => NextResponse.json({ success: false, error }, { status });
+const fail = (error: string, status: number, code?: string) =>
+  NextResponse.json({ success: false, error, ...(code ? { code } : {}) }, { status });
 
 const RPC_ERRORS: Record<string, [string, number]> = {
   order_not_found: ["order not found", 404],
@@ -37,6 +44,7 @@ const RPC_ERRORS: Record<string, [string, number]> = {
   not_fully_paid: ["this order is only part paid: take the rest first, or cancel the order to refund it", 409],
   overrefund: ["refund is more than the amount paid", 400],
   key_used: ["this refund key was already used for a payment; nothing was refunded", 409],
+  shift_required: [SHIFT_ERRORS.cash_refund_shift_required, 409],
 };
 
 export async function POST(request: Request) {
@@ -67,6 +75,8 @@ export async function POST(request: Request) {
     p_reason: body.reason,
     p_idempotency_key: body.idempotency_key,
   });
+  // The database refuses a cash refund with no open shift (require_shift on) even if a shift closed a moment ago.
+  if (error && /shift_required/.test(error.message ?? "")) return fail(SHIFT_ERRORS.cash_refund_shift_required, 409, "shift_required");
   if (error || !data) {
     console.error("refund: record_refund_tx failed", error);
     return fail("could not record the refund", 500);
@@ -82,10 +92,18 @@ export async function POST(request: Request) {
         refund_amount: number | string;
         refund_method: string;
       }
-    | { ok: false; error: string };
+    | { ok: false; error: string; paid_by?: string; method_left?: number | string };
   if (!result.ok) {
+    // B9b: the refund goes back the way the money came in.
+    if (result.error === "method_mismatch") {
+      const by = result.paid_by ? `this order was paid by ${result.paid_by}` : "nothing is left to refund";
+      return fail(`${by}: refund it the same way (no ${body.method} refund)`, 409, "method_mismatch");
+    }
+    if (result.error === "method_overrefund") {
+      return fail(`refund is more than was paid by ${body.method} (left: ${Number(result.method_left ?? 0).toFixed(2)})`, 400, "method_overrefund");
+    }
     const [message, status] = RPC_ERRORS[result.error] ?? ["could not record the refund", 500];
-    return fail(message, status);
+    return fail(message, status, result.error);
   }
   if (result.duplicate && (pence(result.refund_amount) !== amountPence || result.refund_method !== body.method)) {
     return fail("this refund key was already used for a different refund; nothing more was refunded", 409);

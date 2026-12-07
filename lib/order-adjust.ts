@@ -18,6 +18,36 @@ export const REFUND_REASONS = ["Customer complaint", "Wrong item", "Overcharged"
 export const REFUND_METHODS = ["cash", "card", "online", "other"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
 
+/**
+ * Cancel and refund: one method (it must be the only way the order was paid), or
+ * "original" = every payment goes back the way it came in (needed for a split payment).
+ */
+export const CANCEL_REFUND_METHODS = [...REFUND_METHODS, "original"] as const;
+export type CancelRefundMethod = (typeof CANCEL_REFUND_METHODS)[number];
+
+type PaymentLine = { kind: string; method: string; amount: number | string };
+
+/**
+ * B9b: what can still be refunded, per method = that method's payments minus that
+ * method's refunds, never above the order's net paid. Methods are listed a-z (the
+ * database, migration 0038, walks them in the same order). A refund is only allowed by
+ * a method that paid, and only up to its own amount: a card payment never comes out of
+ * the cash drawer.
+ */
+export function refundableByMethod(payments: PaymentLine[], netPaid: number | string): { method: RefundMethod; pence: number }[] {
+  const net = new Map<string, number>();
+  for (const p of payments) {
+    const sign = p.kind === "refund" ? -1 : p.kind === "payment" ? 1 : 0;
+    net.set(p.method, (net.get(p.method) ?? 0) + sign * pence(p.amount));
+  }
+  const cap = Math.max(0, pence(netPaid));
+  return [...net.entries()]
+    .filter(([m, n]) => n > 0 && (REFUND_METHODS as readonly string[]).includes(m))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([method, n]) => ({ method: method as RefundMethod, pence: Math.min(n, cap) }))
+    .filter((x) => x.pence > 0);
+}
+
 /** A reason: 3 to 200 characters after trimming. */
 export const reasonSchema = z.string().trim().min(3, "reason is required").max(200);
 

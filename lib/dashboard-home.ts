@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { rangeForHome } from "@/lib/expenses";
 import type { ProfitSummary } from "@/lib/profit";
 import { loadProfitSummary } from "@/lib/profit-data";
+import { businessDayMinutes } from "@/lib/reports";
 
 // Loads everything the Home dashboard shows. THE role gate lives here: a role
 // without `view_reports` (staff) never even queries sales columns (total, tax,
@@ -115,19 +116,21 @@ export async function loadHome(input: { restaurantId: string; role: StaffRole; r
   const { restaurantId, role, range } = input;
   const now = input.now ?? new Date();
   const wantsReports = can(role, "view_reports");
-  const restaurant = await supabaseAdmin.from("restaurants").select("name, timezone, currency").eq("id", restaurantId).maybeSingle();
+  const restaurant = await supabaseAdmin.from("restaurants").select("name, timezone, currency, business_day_start").eq("id", restaurantId).maybeSingle();
   if (restaurant.error) throw restaurant.error;
   const timeZone = restaurant.data?.timezone || "Europe/London";
   const currency = restaurant.data?.currency || DEFAULT_CURRENCY;
+  // B9b: Home follows the business day, like the Reports page (late-night restaurants).
+  const dayStart = businessDayMinutes(restaurant.data?.business_day_start);
 
   const ops = loadOps(restaurantId, wantsReports);
   const wantsProfit = can(role, "view_profit");
-  const profit = wantsProfit ? loadProfitSummary(restaurantId, rangeForHome(range, now, timeZone)) : null;
+  const profit = wantsProfit ? loadProfitSummary(restaurantId, rangeForHome(range, now, timeZone, dayStart)) : null;
   let reports: SalesReport | null = null;
   if (wantsReports) {
-    const period = periodFor(range, now, timeZone);
+    const period = periodFor(range, now, timeZone, dayStart);
     const [orders, items] = await Promise.all([fetchOrders(restaurantId, period.prevStart, period.end), fetchItems(restaurantId, period.start, period.end)]);
-    reports = buildSalesReport({ orders, items, range, now, timeZone });
+    reports = buildSalesReport({ orders, items, range, now, timeZone, dayStartMinutes: dayStart });
   }
   return {
     restaurantName: restaurant.data?.name ?? "",
