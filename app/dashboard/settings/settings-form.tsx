@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Card, CardHeader } from "@/components/ui";
+import { Button, Card, CardHeader, Notice } from "@/components/ui";
 import { SERVICE_CHARGE_APPLIES_TO, type SettingsSection } from "@/lib/settings";
 
 // The four Settings cards. Each card keeps its own copy of the values and has
@@ -62,17 +62,14 @@ const THEME: Field[] = [
   { key: "theme_text", label: "Text colour", kind: "color" },
 ];
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 
 type Message = { ok: boolean; text: string } | null;
 
 function Status({ message }: { message: Message }) {
   if (!message) return null;
   return (
-    <span role="status" className={message.ok ? "text-sm text-brand-ink" : "text-sm text-red-400"}>
-      {message.text}
-    </span>
+    <Notice tone={message.ok ? "ok" : "error"}>{message.text}</Notice>
   );
 }
 

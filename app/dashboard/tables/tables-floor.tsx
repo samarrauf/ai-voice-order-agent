@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LayoutGrid } from "lucide-react";
-import { Badge, Button, Card, CardHeader, EmptyState, FilterChips, KpiCard, type Chip } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, FilterChips, KpiCard, Notice, type Chip } from "@/components/ui";
 import { cn } from "@/components/ui/cn";
 import { formatMoney } from "@/lib/money";
 import { BILL_UNPAID_ERROR, busyTableActions, durationLabel, owedTotalPence, showClearAnyway, unpaidOrders } from "@/lib/tables";
 import { printBillHref } from "@/lib/print-links";
 import type { Floor, SessionOrder, TableView } from "@/lib/tables-data";
+import { useDialogs } from "../confirm-dialog";
 import { PaymentDialog } from "../pos/payment-dialog";
 import { post } from "./post";
 
@@ -17,14 +18,14 @@ import { post } from "./post";
 // table-size and one-party-per-table rules are the same as everywhere else.
 
 const TILE: Record<TableView["state"], string> = {
-  free: "border-status-ready/40 bg-status-ready/8",
-  seated: "border-status-preparing/45 bg-status-preparing/10",
-  reserved: "border-status-new/45 bg-status-new/10",
+  free: "border-status-ready/40 border-t-status-ready bg-status-ready/8",
+  seated: "border-status-preparing/45 border-t-status-preparing bg-status-preparing/10",
+  reserved: "border-status-new/45 border-t-status-new bg-status-new/10",
 };
 const LABEL: Record<TableView["state"], string> = { free: "Free", seated: "Seated", reserved: "Reserved soon" };
 const TONE = { free: "ready", seated: "preparing", reserved: "new" } as const;
 
-const SELECT = "min-h-11 rounded-xl border border-line bg-raised px-3 text-sm text-ink";
+const SELECT = "field";
 const ALL = "all";
 const NONE = "none";
 
@@ -47,6 +48,7 @@ export function TablesFloor({
   canClearUnpaid?: boolean;
 }) {
   const router = useRouter();
+  const { confirm } = useDialogs();
   // The payment dialog (the POS one, unchanged) for one order of one table.
   const [paying, setPaying] = useState<{ tableId: string; order: SessionOrder } | null>(null);
   const [tab, setTab] = useState<string>(ALL);
@@ -115,11 +117,14 @@ export function TablesFloor({
     ]);
   };
 
-  function clearAnyway(t: TableView) {
-    const owed = formatMoney(owedTotalPence(t.session!.orders) / 100);
-    const ok = window.confirm(
-      `Table ${t.number}: bill abhi PAID NAHI hai. Baaki: ${owed}.\n\nClear karne par table free ho jayegi, lekin yeh unpaid order Orders board par baaki rahega aur record ho jayega ke aap ne clear kiya.\n\nKya aap sach mein clear karna chahte hain?`,
-    );
+  async function clearAnyway(t: TableView) {
+    const owed = formatMoney(owedTotalPence(t.session!.orders) / 100, floor.currency);
+    const ok = await confirm({
+      title: `Clear table ${t.number}?`,
+      message: `Table ${t.number}: bill abhi PAID NAHI hai. Baaki: ${owed}.\n\nClear karne par table free ho jayegi, lekin yeh unpaid order Orders board par baaki rahega aur record ho jayega ke aap ne clear kiya.\n\nKya aap sach mein clear karna chahte hain?`,
+      confirmLabel: "Clear anyway",
+      danger: true,
+    });
     if (ok) void clear(t, true);
   }
 
@@ -177,9 +182,9 @@ export function TablesFloor({
   return (
     <div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Free" value={String(count("free"))} tone={3} />
-        <KpiCard label="Seated" value={String(count("seated"))} tone={2} />
-        <KpiCard label="Reserved soon" value={String(count("reserved"))} tone={1} />
+        <KpiCard label="Free" value={String(count("free"))} note="tables" tone={3} />
+        <KpiCard label="Seated" value={String(count("seated"))} note="tables" tone={2} />
+        <KpiCard label="Reserved soon" value={String(count("reserved"))} note="tables" tone={1} />
         <KpiCard label="Seats in use" value={String(seatsInUse)} note={`of ${active.reduce((n, t) => n + t.seats, 0)}`} tone={4} />
       </div>
 
@@ -187,14 +192,14 @@ export function TablesFloor({
         <CardHeader title="Floor" hint="Updates every 30 seconds" />
         {chips.length > 1 && <FilterChips label="Section" chips={chips} value={selected} onChange={setTab} className="mb-4" />}
         {notice && (
-          <p role="status" className="mb-3 rounded-xl border border-line bg-raised px-3 py-2.5 text-sm text-ink">
+          <Notice tone="ok" className="mb-3">
             {notice}
-          </p>
+          </Notice>
         )}
         {error && (
-          <p role="alert" className="mb-3 rounded-xl border border-danger/30 bg-danger/12 px-3 py-2.5 text-sm text-danger">
+          <Notice tone="error" className="mb-3">
             {error}
-          </p>
+          </Notice>
         )}
         {shown.length === 0 ? (
           <EmptyState
@@ -207,10 +212,10 @@ export function TablesFloor({
             {shown.map((t) => {
               const busy = busyId === t.id;
               return (
-                <li key={t.id} className={cn("flex flex-col gap-3 rounded-2xl border p-4", TILE[t.state])}>
+                <li key={t.id} className={cn("lift flex min-w-0 flex-col gap-3 rounded-card border border-t-4 p-4", TILE[t.state])}>
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-lg font-bold leading-tight">Table {t.number}</p>
+                      <p className="text-2xl font-bold leading-tight tabular-nums">Table {t.number}</p>
                       <p className="text-xs text-ink-muted">{t.seats} seats{t.notes ? ` · ${t.notes}` : ""}</p>
                     </div>
                     <Badge tone={TONE[t.state]} dot live={t.state === "seated"}>

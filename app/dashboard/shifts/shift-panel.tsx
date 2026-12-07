@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Banknote } from "lucide-react";
-import { Badge, Button, Card, CardHeader, EmptyState } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, Notice } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { DIFFERENCE_LABELS, differenceKind, methodRows, nonCashNet, type ShiftTotals } from "@/lib/shifts";
 
@@ -35,8 +35,7 @@ export type ShiftListRow = {
   notes: string | null;
 };
 
-const FIELD =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const FIELD = "field";
 
 type Closed = { shiftId: string; expected: number; counted: number; difference: number };
 
@@ -129,9 +128,9 @@ export function ShiftPanel({ shift, currency, canClose }: { shift: OpenShiftView
   }
 
   const err = error && (
-    <p role="alert" className="mt-3 text-sm text-danger">
+    <Notice tone="error" className="mt-3">
       {error}
-    </p>
+    </Notice>
   );
 
   if (closed) {
@@ -263,7 +262,7 @@ export function ShiftList({ rows, currency }: { rows: ShiftListRow[]; currency: 
         <EmptyState icon={<Banknote className="size-5" />} title="No closed shifts yet" message="Closed shifts and their cash count show here." />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="table-cards w-full text-left text-sm sm:min-w-[640px]">
             <thead className="text-xs text-ink-muted">
               <tr>
                 <th className="py-2 pr-3 font-medium">Opened</th>
@@ -278,23 +277,27 @@ export function ShiftList({ rows, currency }: { rows: ShiftListRow[]; currency: 
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t border-line align-top">
-                  <td className="py-2 pr-3">
-                    {r.openedAt}
-                    <div className="text-xs text-ink-faint">{r.openedBy}</div>
+                  <td data-label="Opened" className="py-2 pr-3">
+                    <div>
+                      {r.openedAt}
+                      <div className="text-xs text-ink-faint">{r.openedBy}</div>
+                    </div>
                   </td>
-                  <td className="py-2 pr-3">
-                    {r.closedAt}
-                    <div className="text-xs text-ink-faint">{r.closedBy}</div>
-                    {r.notes && <div className="text-xs text-ink-faint">{r.notes}</div>}
+                  <td data-label="Closed" className="py-2 pr-3">
+                    <div>
+                      {r.closedAt}
+                      <div className="text-xs text-ink-faint">{r.closedBy}</div>
+                      {r.notes && <div className="text-xs text-ink-faint">{r.notes}</div>}
+                    </div>
                   </td>
-                  <td className="py-2 pr-3 text-right">{money(r.openingFloat)}</td>
-                  <td className="py-2 pr-3 text-right">{money(r.expected)}</td>
-                  <td className="py-2 pr-3 text-right">{money(r.counted)}</td>
-                  <td className="py-2 pr-3">
+                  <td data-label="Float" className="py-2 pr-3 text-right">{money(r.openingFloat)}</td>
+                  <td data-label="Expected" className="py-2 pr-3 text-right">{money(r.expected)}</td>
+                  <td data-label="Counted" className="py-2 pr-3 text-right">{money(r.counted)}</td>
+                  <td data-label="Difference" className="py-2 pr-3">
                     <DifferenceBadge difference={r.difference} currency={currency} />
                   </td>
                   <td className="py-2">
-                    <a className="text-sm font-semibold text-brand-ink underline" href={`/dashboard/print/shift/${r.id}`} target="_blank" rel="noopener">
+                    <a className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-ink underline" href={`/dashboard/print/shift/${r.id}`} target="_blank" rel="noopener">
                       Z-report
                     </a>
                   </td>

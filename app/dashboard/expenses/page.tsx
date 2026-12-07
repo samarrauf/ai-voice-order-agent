@@ -1,4 +1,4 @@
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, ErrorState } from "@/components/ui";
 import { expenseFilter, rangeForDates } from "@/lib/expenses";
 import { DEFAULT_CURRENCY } from "@/lib/money";
 import { loadProfitSummary } from "@/lib/profit-data";
@@ -53,9 +53,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
     return (
       <div className="anim-rise">
         <PageHeader title="Expenses" />
-        <Card>
-          <p className="text-sm text-ink-muted">Could not load the expenses. Please refresh the page.</p>
-        </Card>
+        <ErrorState title="Could not load the expenses" />
       </div>
     );
   }

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Badge, Button, Card, CardHeader } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Notice } from "@/components/ui";
 import { MAX_BULK, MAX_SEATS } from "@/lib/tables";
 import type { Floor, SectionView, TableView } from "@/lib/tables-data";
 import { post } from "./post";
@@ -11,8 +11,7 @@ import { post } from "./post";
 // Owner and manager only (capability tables_edit; the page does not render this for staff and
 // /api/staff/tables refuses them anyway). Sections, tables, bulk add, switch on / off.
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 const label = "mb-1 block text-xs font-medium text-ink-muted";
 
 type Msg = { ok: boolean; text: string } | null;
@@ -69,12 +68,9 @@ export function TablesEditor({ floor, restaurantId }: { floor: Floor; restaurant
   return (
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       {msg && (
-        <p
-          role={msg.ok ? "status" : "alert"}
-          className={`rounded-xl border px-3 py-2.5 text-sm lg:col-span-2 ${msg.ok ? "border-status-ready/30 bg-status-ready/12 text-status-ready" : "border-danger/30 bg-danger/12 text-danger"}`}
-        >
+        <Notice tone={msg.ok ? "ok" : "error"} className="lg:col-span-2">
           {msg.text}
-        </p>
+        </Notice>
       )}
 
       {/* ---------------------------------------------------------------- sections */}
@@ -100,7 +96,7 @@ export function TablesEditor({ floor, restaurantId }: { floor: Floor; restaurant
               <li key={s.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-raised/60 p-2">
                 {renaming?.id === s.id ? (
                   <>
-                    <input aria-label="Section name" className={`${input} flex-1`} maxLength={40} value={renaming.name} onChange={(e) => setRenaming({ id: s.id, name: e.target.value })} />
+                    <input aria-label="Section name" className="field min-w-40 flex-1" maxLength={40} value={renaming.name} onChange={(e) => setRenaming({ id: s.id, name: e.target.value })} />
                     <Button variant="primary" disabled={busy || !renaming.name.trim()} onClick={() => act({ action: "section_rename", id: s.id, name: renaming.name }, "Renamed.", () => setRenaming(null))}>
                       Save
                     </Button>

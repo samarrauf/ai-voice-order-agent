@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, Copy, TriangleAlert } from "lucide-react";
-import { Badge, Button, Card, CardHeader } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Avatar, Notice } from "@/components/ui";
+import { useDialogs } from "../confirm-dialog";
 import { ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@/lib/permissions";
 
 // The owner's Staff page: the list of logins, a form for a new one, and per
@@ -29,8 +30,7 @@ export type StaffEvent = {
   when_label: string;
 };
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 
 type Message = { ok: boolean; text: string } | null;
 type Secret = { username: string; password: string; reason: "created" | "reset" } | null;
@@ -101,6 +101,7 @@ function describe(e: StaffEvent, names: Map<string, string>): string {
 
 export function StaffManager({ meId, accounts, events }: { meId: string; accounts: StaffRow[]; events: StaffEvent[] }) {
   const router = useRouter();
+  const { confirm } = useDialogs();
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<StaffRole>("staff");
   const [busy, setBusy] = useState<string | null>(null);
@@ -135,16 +136,20 @@ export function StaffManager({ meId, accounts, events }: { meId: string; account
     });
   }
 
-  function reset(a: StaffRow) {
-    if (!window.confirm(`Reset the password of ${a.username}? They will be logged out everywhere.`)) return;
+  async function reset(a: StaffRow) {
+    const ok = await confirm({ title: "Reset password?", message: `Reset the password of ${a.username}? They will be logged out everywhere.`, confirmLabel: "Reset", danger: true });
+    if (!ok) return;
     void run(`reset-${a.id}`, { action: "reset_password", staff_id: a.id }, (json) => {
       setSecret({ username: a.username, password: String(json.password), reason: "reset" });
       setMessage({ ok: true, text: "Password reset." });
     });
   }
 
-  function toggle(a: StaffRow) {
-    if (a.is_active && !window.confirm(`Switch off ${a.username}? They will be logged out at once.`)) return;
+  async function toggle(a: StaffRow) {
+    if (a.is_active) {
+      const ok = await confirm({ title: "Switch off login?", message: `Switch off ${a.username}? They will be logged out at once.`, confirmLabel: "Switch off", danger: true });
+      if (!ok) return;
+    }
     void run(`toggle-${a.id}`, { action: a.is_active ? "deactivate" : "activate", staff_id: a.id }, () =>
       setMessage({ ok: true, text: a.is_active ? "Login switched off." : "Login switched on." }),
     );
@@ -195,9 +200,9 @@ export function StaffManager({ meId, accounts, events }: { meId: string; account
       </Card>
 
       {message && (
-        <p role="status" className={message.ok ? "mt-4 text-sm text-brand-ink" : "mt-4 text-sm text-danger"}>
+        <Notice tone={message.ok ? "ok" : "error"} className="mt-4">
           {message.text}
-        </p>
+        </Notice>
       )}
 
       <Card className="mt-4">
@@ -207,7 +212,9 @@ export function StaffManager({ meId, accounts, events }: { meId: string; account
             const isMe = a.id === meId;
             return (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar name={a.username} />
+                  <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 font-semibold">
                     <span className="truncate">{a.username}</span>
                     {isMe && <Badge>You</Badge>}
@@ -217,11 +224,12 @@ export function StaffManager({ meId, accounts, events }: { meId: string; account
                     {a.must_change_password && <Badge tone="preparing">Must set password</Badge>}
                   </p>
                   <p className="mt-1 text-xs text-ink-faint">Last login: {a.last_login_label ?? "never"}</p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     aria-label={`Role of ${a.username}`}
-                    className={`${input} w-auto`}
+                    className="field w-auto!"
                     value={a.role}
                     disabled={isMe || busy !== null}
                     title={isMe ? "You cannot change your own role" : undefined}

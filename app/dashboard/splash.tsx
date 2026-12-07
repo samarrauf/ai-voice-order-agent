@@ -10,7 +10,7 @@ export function Splash({ branding }: { branding: Branding }) {
     <div className="splash" aria-hidden="true">
       <div className="splash-glow" />
       <div className="splash-content">
-        <h1 className="splash-name font-serif">{branding.name}</h1>
+        <h1 className="splash-name font-display">{branding.name}</h1>
         {branding.tagline && <p className="splash-tagline">{branding.tagline}</p>}
         {branding.parentGroupName && <p className="splash-by">by {branding.parentGroupName}</p>}
       </div>

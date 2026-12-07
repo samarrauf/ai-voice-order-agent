@@ -58,7 +58,7 @@ export function ConversationsView({ conversations }: { conversations: Conversati
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         {/* List. Hidden on a phone while a chat is open. */}
         <Card className={cn("lg:col-span-2", selected && "hidden lg:block")}>
           {visible.length === 0 ? (
@@ -144,7 +144,7 @@ function Chip({
             type="button"
             aria-label={`What does ${label} mean?`}
             aria-describedby={tipId}
-            className="absolute right-2 flex size-5 items-center justify-center rounded-full border border-line-strong text-[11px] font-bold text-ink-faint transition-colors hover:text-ink focus-visible:text-ink"
+            className="absolute right-2 flex size-5 after:absolute after:-inset-3 items-center justify-center rounded-full border border-line-strong text-[11px] font-bold text-ink-faint transition-colors hover:text-ink focus-visible:text-ink"
           >
             ?
           </button>

@@ -12,6 +12,7 @@ import { LiteSwitch } from "./lite-switch";
 import { RestaurantClock } from "./restaurant-clock";
 import { OfflineProvider, clearSavedPages, useOffline } from "./offline/offline-provider";
 import { OfflineBanner } from "./offline/offline-banner";
+import { DialogProvider, useDialogs } from "./confirm-dialog";
 import { OFFLINE_READ_PAGES } from "@/lib/offline-read-cache";
 
 // The frame around every dashboard page: floating icon sidebar (desktop), bottom
@@ -38,7 +39,9 @@ type ShellProps = {
 export function AppShell(props: ShellProps) {
   return (
     <OfflineProvider restaurantId={props.restaurantId} userId={props.userId} role={props.role}>
-      <Shell {...props} />
+      <DialogProvider>
+        <Shell {...props} />
+      </DialogProvider>
     </OfflineProvider>
   );
 }
@@ -49,17 +52,27 @@ export function AppShell(props: ShellProps) {
  */
 function useLogoutGuard() {
   const off = useOffline();
+  const { confirm } = useDialogs();
+  const confirmed = useRef(false);
   return (e: React.FormEvent<HTMLFormElement>) => {
     const n = off?.unsentAll ?? 0;
-    if (n > 0) {
-      const ok = window.confirm(
-        `${n} offline ${n === 1 ? "order or payment is" : "orders or payments are"} not sent yet. They stay saved on this device and are sent after the next login. Sign out anyway?`,
-      );
-      if (!ok) {
-        e.preventDefault();
-        return;
-      }
+    if (n > 0 && !confirmed.current) {
+      // Hold the sign-out, ask, and send the same form again only on "yes".
+      e.preventDefault();
+      const form = e.currentTarget;
+      void confirm({
+        title: "Sign out anyway?",
+        message: `${n} offline ${n === 1 ? "order or payment is" : "orders or payments are"} not sent yet. They stay saved on this device and are sent after the next login.`,
+        confirmLabel: "Sign out",
+        danger: true,
+      }).then((ok) => {
+        if (!ok) return;
+        confirmed.current = true;
+        form.requestSubmit();
+      });
+      return;
     }
+    confirmed.current = false;
     clearSavedPages();
   };
 }
@@ -255,7 +268,8 @@ function AvatarMenu({ username, role, logoutAction }: { username: string; role: 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Element;
+      if (box.current && !box.current.contains(target) && !target.closest?.('[role="dialog"], [aria-label="Close"]')) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", onDown);

@@ -159,7 +159,7 @@ export function PaymentDialog({
   return (
     <Modal title={`Payment · ${order.orderNumber}`} onClose={onClose}>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-        <div className="space-y-1.5 rounded-xl border border-line bg-raised p-3.5 text-sm">
+        <div className="space-y-1.5 rounded-card border border-line bg-raised p-4 text-sm">
           <div className="flex items-center justify-between">
             <span className="text-ink-muted">Order total</span>
             <span className="font-semibold tabular-nums">{formatMoney(order.total, currency)}</span>
@@ -172,7 +172,7 @@ export function PaymentDialog({
             <span className="flex items-center gap-2 text-ink-muted">
               Still to pay <PaymentStatusBadge status={state.status} />
             </span>
-            <span className="text-xl font-bold tabular-nums">{formatMoney(state.balance, currency)}</span>
+            <span className="text-3xl font-bold tabular-nums text-highlight-ink">{formatMoney(state.balance, currency)}</span>
           </div>
         </div>
 
@@ -192,8 +192,8 @@ export function PaymentDialog({
                   aria-pressed={method === m.key}
                   onClick={() => setMethod(m.key)}
                   className={cn(
-                    "min-h-11 rounded-xl border text-sm font-semibold transition-colors duration-200",
-                    method === m.key ? "border-brand-line bg-brand-tint text-brand-ink" : "border-line bg-raised hover:border-line-strong",
+                    "min-h-14 rounded-xl border text-sm font-semibold transition-colors duration-200",
+                    method === m.key ? "border-brand bg-brand text-on-brand" : "border-line bg-raised hover:border-line-strong",
                   )}
                 >
                   {m.label}

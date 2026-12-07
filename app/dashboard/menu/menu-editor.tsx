@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
-import { Badge, Button, Card, CardHeader, EmptyState, IconButton } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, IconButton, Notice } from "@/components/ui";
+import { useDialogs } from "../confirm-dialog";
 import { formatMoney } from "@/lib/money";
 
 export type EditorItem = {
@@ -31,8 +32,7 @@ export type EditorCategory = { id: string; name: string; visible: boolean; items
 /** B9b: an extra shared by a category or the whole restaurant (owner only: its cost is set here). */
 export type SharedExtra = { id: string; group_name: string; name: string; price_delta: number; scope: string; cost_price: number | null };
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 type Msg = { ok: boolean; text: string } | null;
 
 const ERRORS: Record<string, string> = {
@@ -73,6 +73,7 @@ export function MenuEditor({
   showCost?: boolean;
 }) {
   const router = useRouter();
+  const { confirm, prompt } = useDialogs();
   const [selected, setSelected] = useState(categories[0]?.id ?? "");
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
@@ -111,26 +112,28 @@ export function MenuEditor({
     }
   }
   async function rename(c: EditorCategory) {
-    const name = window.prompt("New category name", c.name);
+    const name = await prompt({ title: "New category name", initial: c.name, confirmLabel: "Rename" });
     if (name && name.trim() !== c.name) await send({ action: "category_rename", id: c.id, name });
   }
   async function archiveCategory(c: EditorCategory) {
-    if (!window.confirm(`Archive "${c.name}" and its ${c.items.length} dish(es)? Old orders are not changed.`)) return;
+    const ok = await confirm({ title: "Archive category?", message: `Archive "${c.name}" and its ${c.items.length} dish(es)? Old orders are not changed.`, confirmLabel: "Archive", danger: true });
+    if (!ok) return;
     await send({ action: "category_archive", id: c.id });
   }
   async function archiveItem(i: EditorItem) {
-    if (!window.confirm(`Archive "${i.name}"? It disappears from the POS and the voice agent. Old orders are not changed.`)) return;
+    const ok = await confirm({ title: "Archive dish?", message: `Archive "${i.name}"? It disappears from the POS and the voice agent. Old orders are not changed.`, confirmLabel: "Archive", danger: true });
+    if (!ok) return;
     await send({ action: "item_archive", id: i.id });
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-4">
-      <Card>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+      <Card className="min-w-0 self-start">
         <CardHeader title="Categories" />
         <ul className="grid gap-1.5">
           {categories.map((c, idx) => (
             <li key={c.id} className={`rounded-xl border px-2 py-1.5 ${c.id === category?.id ? "border-brand-line bg-brand/10" : "border-line"}`}>
-              <button type="button" className="flex min-h-9 w-full items-center justify-between gap-2 text-left text-sm font-semibold" onClick={() => setSelected(c.id)}>
+              <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-semibold" onClick={() => setSelected(c.id)}>
                 <span className={c.visible ? "" : "text-ink-faint line-through"}>{c.name}</span>
                 <span className="text-xs text-ink-faint">{c.items.length}</span>
               </button>
@@ -164,7 +167,7 @@ export function MenuEditor({
         </form>
       </Card>
 
-      <Card className="lg:col-span-3">
+      <Card className="min-w-0 lg:col-span-3">
         <CardHeader
           title={category ? category.name : "Items"}
           action={
@@ -175,7 +178,7 @@ export function MenuEditor({
             )
           }
         />
-        {msg && <p role="status" className={`mb-3 rounded-xl border px-3 py-2 text-sm ${msg.ok ? "border-line" : "border-danger/30 bg-danger/12 text-danger"}`}>{msg.text}</p>}
+        {msg && <Notice tone={msg.ok ? "ok" : "error"} className="mb-3">{msg.text}</Notice>}
 
         {editing && category && (
           <ItemForm
@@ -195,18 +198,18 @@ export function MenuEditor({
         ) : category.items.length === 0 ? (
           <EmptyState icon={<ImagePlus size={20} />} title="No dishes here yet" message="Use Add item to create the first dish in this category." />
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {category.items.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center gap-3 py-3">
+              <li key={i.id} className="glass-flat lift flex min-w-0 flex-col overflow-hidden rounded-card">
                 {i.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element -- small public thumbnails from our own bucket
-                  <img src={i.image_url} alt="" className="size-12 rounded-lg object-cover" />
+                  <img src={i.image_url} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />
                 ) : (
-                  <div className="grid size-12 place-items-center rounded-lg border border-line text-ink-faint">
-                    <ImagePlus size={16} />
+                  <div aria-hidden className="grid h-16 w-full place-items-center bg-raised text-ink-faint">
+                    <ImagePlus size={22} />
                   </div>
                 )}
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 px-4 pt-3">
                   <p className="flex flex-wrap items-center gap-2 font-semibold">
                     {i.name}
                     {!i.is_available && <Badge>Sold out</Badge>}
@@ -215,7 +218,8 @@ export function MenuEditor({
                     {i.sizes.length > 0 ? i.sizes.map((s) => `${s.name} ${formatMoney(s.price, currency)}`).join(" · ") : formatMoney(i.base_price, currency)}
                   </p>
                 </div>
-                <label className="flex items-center gap-2 text-sm">
+                <div className="flex items-center gap-2 px-4 pb-3 pt-2">
+                <label className="mr-auto flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={i.is_available} disabled={busy} onChange={(e) => send({ action: "item_availability", id: i.id, available: e.target.checked })} />
                   Available
                 </label>
@@ -225,6 +229,7 @@ export function MenuEditor({
                 <IconButton label="Archive" disabled={busy} onClick={() => archiveItem(i)}>
                   <Trash2 size={15} />
                 </IconButton>
+                </div>
               </li>
             ))}
           </ul>
@@ -418,7 +423,7 @@ function ItemForm({
   const makeDefault = (i: number) => setSizes((l) => l.map((s, k) => ({ ...s, is_default: k === i })));
 
   return (
-    <form onSubmit={save} className="mb-5 grid gap-4 rounded-2xl border border-line-strong bg-raised/50 p-4">
+    <form onSubmit={save} className="mb-5 grid gap-4 rounded-card border border-line-strong bg-raised/50 p-4">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-bold">{item ? `Edit ${item.name}` : "New item"}</h3>
         <IconButton label="Close" onClick={onClose}>

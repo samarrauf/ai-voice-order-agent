@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { MenuGrid } from "./menu-grid";
 import { useRouter } from "next/navigation";
-import { Armchair, ChevronUp, Plus, Search, SearchX, Send, ShoppingBag, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Armchair, ChevronUp, Search, SearchX, Send, ShoppingBag, Trash2, X } from "lucide-react";
 import { Button, Card, EmptyState, FilterChips, Skeleton, cn } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import {
@@ -73,8 +74,7 @@ type Quote =
   | ({ sig: string; ok: true; lines: { unit_price: number; line_total: number; cost?: LineCost }[] } & Bill)
   | { sig: string; ok: false; error: string };
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint transition-colors duration-200 hover:border-line-strong";
+const input = "field";
 const label = "text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-faint";
 
 export function PosTerminal({
@@ -217,10 +217,11 @@ export function PosTerminal({
       .filter((c) => c.items.length > 0);
   }, [categories, category, query]);
 
-  function tapItem(item: PosItem) {
+  // Stable on purpose: MenuGrid is memoised, so a tap redraws only the cart.
+  const tapItem = useCallback((item: PosItem) => {
     if (item.sizes.length > 0 || item.optionGroups.length > 0) setConfiguring(item);
     else dispatch({ type: "add", line: { menuItemId: item.id, name: item.name, sizeName: null, options: [], quantity: 1 } });
-  }
+  }, []);
 
   // ---- Sending the order ------------------------------------------------
   const needsTable = cart.orderType === "dine_in" && !cart.table;
@@ -389,10 +390,10 @@ export function PosTerminal({
   return (
     // No entrance animation on this wrapper: an animated box would trap the
     // popups and the phone bar (position: fixed) inside itself.
-    <div className="pb-20 md:grid md:grid-cols-[minmax(0,1fr)_340px] md:items-start md:gap-5 md:pb-0 lg:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid grid-cols-1 pb-20 md:grid md:grid-cols-[minmax(0,1fr)_340px] md:items-start md:gap-5 md:pb-0 lg:grid-cols-[minmax(0,1fr)_400px]">
       {/* ---------------- Left: the menu ---------------- */}
-      <div className="anim-rise min-w-0">
-        <h1 className="mb-4 font-display text-3xl font-semibold tracking-tight">New order</h1>
+      <div className="min-w-0">
+        <h1 className="mb-4 font-display text-3xl font-bold tracking-tight">New order</h1>
         <OfflineTools currency={currency} />
         <OfflineQueuePanel currency={currency} />
 
@@ -404,7 +405,7 @@ export function PosTerminal({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search the menu"
             aria-label="Search the menu"
-            className={cn(input, "min-h-12 pl-10 pr-11 text-base [&::-webkit-search-cancel-button]:hidden")}
+            className={cn(input, "min-h-12! pl-10! pr-11! text-base! [&::-webkit-search-cancel-button]:hidden")}
           />
           {query && (
             <button
@@ -436,54 +437,14 @@ export function PosTerminal({
             />
           </Card>
         ) : (
-          visible.map((c) => (
-            <section key={c.id} className="mt-5" style={{ "--tile": c.tint } as CSSProperties}>
-              <h2 className={cn(label, "mb-2.5")}>{c.name}</h2>
-              <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {c.items.map((item) => {
-                  const hasChoices = item.sizes.length > 0 || item.optionGroups.length > 0;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        disabled={!item.available}
-                        onClick={() => tapItem(item)}
-                        className="pos-tile flex min-h-24 w-full flex-col justify-between gap-3 rounded-2xl border p-3.5 text-left transition duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
-                      >
-                        <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{item.name}</span>
-                        <span className="flex w-full items-end justify-between gap-2">
-                          <span className="text-sm tabular-nums text-ink-muted">
-                            {!item.available ? (
-                              "Unavailable"
-                            ) : (
-                              <>
-                                {item.sizes.length > 1 && <span className="mr-1 text-ink-faint">from</span>}
-                                <span className="font-bold text-highlight-ink">
-                                  {formatMoney(item.sizes.length > 1 ? Math.min(...item.sizes.map((s) => s.price)) : item.price, currency)}
-                                </span>
-                              </>
-                            )}
-                          </span>
-                          {item.available && (
-                            <span className="pos-tile-icon flex size-7 shrink-0 items-center justify-center rounded-full">
-                              {hasChoices ? <SlidersHorizontal size={14} aria-hidden /> : <Plus size={16} aria-hidden />}
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))
+          <MenuGrid categories={visible} currency={currency} onTap={tapItem} />
         )}
       </div>
 
       {/* ---------------- Right: the cart (tablet and desktop) ---------------- */}
       <aside
         aria-label="Current order"
-        className="sticky top-20 hidden max-h-[calc(100dvh-10.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface md:flex lg:top-24 lg:max-h-[calc(100dvh-7.5rem)]"
+        className="glass sticky top-20 hidden max-h-[calc(100dvh-10.5rem)] flex-col overflow-hidden rounded-card md:flex lg:top-24 lg:max-h-[calc(100dvh-7.5rem)]"
       >
         {cartPanel}
       </aside>
@@ -688,7 +649,7 @@ function CartPanel({
           <div className="rounded-xl border border-brand-line bg-brand-tint px-3.5 py-2.5 text-sm text-brand-ink">
             <p className="font-semibold">Adding to bill {addTo.number}</p>
             <p className="mt-0.5 text-xs">These items join the running bill of Table {cart.table?.tableNumber}.</p>
-            <button type="button" onClick={onChangeBill} className="mt-1 text-xs font-semibold underline underline-offset-2">
+            <button type="button" onClick={onChangeBill} className="min-h-11 text-xs font-semibold underline underline-offset-2">
               Change
             </button>
           </div>
@@ -855,15 +816,15 @@ function CartPanel({
           aria-label="Note for the whole order"
           maxLength={300}
           rows={2}
-          className={cn(input, "resize-none py-2.5")}
+          className={cn(input, "resize-none")}
         />}
       </div>
 
-      <div className="shrink-0 space-y-3 border-t border-line p-4">
+      <div className="shrink-0 space-y-3 border-t border-line bg-raised p-4">
         {priceError && !empty && (
           <ErrorNote>
             <span className="flex-1">{priceError}</span>
-            <button type="button" onClick={onRetryPrice} className="shrink-0 font-semibold underline underline-offset-2">
+            <button type="button" onClick={onRetryPrice} className="-my-2 min-h-11 shrink-0 font-semibold underline underline-offset-2">
               Retry
             </button>
           </ErrorNote>

@@ -2,15 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button, Card, CardHeader } from "@/components/ui";
+import { Button, Card, CardHeader, Notice } from "@/components/ui";
 
 // "Change my password", for every logged-in user. Posts to /api/staff/password.
 // `forced`: the account was just created or reset by the owner, so the rest of
 // the dashboard stays closed until a new password is chosen.
 
 const MIN = 10;
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 
 export function PasswordForm({ forced = false }: { forced?: boolean }) {
   const router = useRouter();
@@ -85,9 +84,7 @@ export function PasswordForm({ forced = false }: { forced?: boolean }) {
             {busy ? "Saving..." : "Change password"}
           </Button>
           {message && (
-            <span role="status" className={message.ok ? "text-sm text-brand-ink" : "text-sm text-danger"}>
-              {message.text}
-            </span>
+            <Notice tone={message.ok ? "ok" : "error"}>{message.text}</Notice>
           )}
         </div>
       </form>

@@ -204,6 +204,44 @@ html[data-lite] .lift:hover { transform: none; }
   color: color-mix(in oklab, var(--tile-tint) 75%, white);
 }
 
+/* ---- Form controls ---- */
+@layer components {
+  /* The one text box / select / textarea style. */
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-raised);
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-ink);
+    transition: border-color 0.2s;
+  }
+  textarea.field { padding-block: 0.625rem; }
+  .field:focus { border-color: var(--color-line-strong); }
+  .field::placeholder { color: var(--color-ink-faint); }
+}
+.dash input[type="checkbox"], .dash input[type="radio"] { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--color-brand); }
+.dash label:has(> input[type="checkbox"]), .dash label:has(> input[type="radio"]) { min-height: 2.75rem; cursor: pointer; }
+.dash select option { background: var(--color-canvas); color: var(--color-ink); }
+
+/* ---- Popups: a solid enough pane so text stays readable over anything ---- */
+.popup { background: color-mix(in oklab, var(--color-canvas) 88%, var(--color-brand)); }
+
+/* ---- Tables that turn into cards on a phone (each <td> carries data-label) ---- */
+@media (max-width: 639px) {
+  .table-cards, .table-cards tbody, .table-cards tr, .table-cards td { display: block; width: 100%; min-width: 0; }
+  .table-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table-cards tr { border: 1px solid var(--color-line); border-radius: 1rem; padding: 0.5rem 0.875rem; margin-bottom: 0.625rem; }
+  .table-cards td { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.25rem 0; text-align: right; border: 0; white-space: normal; }
+  .table-cards td:empty { display: none; }
+  .table-cards td[data-label]::before { content: attr(data-label); flex: none; text-align: left; color: var(--color-ink-faint); font-weight: 500; }
+}
+
+/* Long lists of tiles: the browser skips what is off screen (no blur, no animation on tiles). */
+.pos-section { content-visibility: auto; contain-intrinsic-size: auto 20rem; }
+
 /* ---- Animations (all CSS, all switched off for reduced motion) ---- */
 .anim-rise { animation: rise 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: min(calc(var(--i, 0) * 40ms), 120ms); }
 /* Page children rise one after another: 40ms steps, 120ms at most, 400ms in total. */

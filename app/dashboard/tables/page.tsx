@@ -1,4 +1,4 @@
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, ErrorState } from "@/components/ui";
 import { can } from "@/lib/permissions";
 import { requireStaffPage } from "@/lib/staff-page";
 import { loadFloor, type Floor } from "@/lib/tables-data";
@@ -22,9 +22,7 @@ export default async function TablesPage() {
     return (
       <div className="anim-rise">
         <PageHeader title="Tables" />
-        <Card>
-          <p className="text-sm text-ink-muted">Could not load the tables. Please refresh the page.</p>
-        </Card>
+        <ErrorState title="Could not load the tables" />
       </div>
     );
   }

@@ -14,8 +14,7 @@ import { ErrorNote, Modal } from "./pos/dialogs";
 
 const METHOD_LABEL: Record<RefundMethod, string> = { cash: "Cash", card: "Card", online: "Online", other: "Other" };
 
-const field =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint transition-colors duration-200 hover:border-line-strong";
+const field = "field";
 
 const chip = (on: boolean) =>
   cn(

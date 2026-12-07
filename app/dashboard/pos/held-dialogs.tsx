@@ -9,8 +9,7 @@ import { ErrorNote, Modal } from "./dialogs";
 // Hold / resume: put the current cart aside and take it back later. All calls go to
 // /api/staff/held-carts; prices are always checked again by the server on resume.
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint transition-colors duration-200 hover:border-line-strong";
+const input = "field";
 
 type HeldRow = { id: string; label: string; created_at: string; item_count: number; order_type: string | null; table_number: string | null; mine: boolean };
 

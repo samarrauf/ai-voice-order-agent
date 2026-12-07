@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Ban, CircleAlert, Plus, Receipt } from "lucide-react";
-import { Badge, Button, Card, CardHeader, EmptyState, KpiCard, cn } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, EmptyState, KpiCard, cn, Notice } from "@/components/ui";
+import { useDialogs } from "../confirm-dialog";
 import { PAID_FROM, PAID_FROM_LABELS, type PaidFrom } from "@/lib/expenses";
 import { formatMoney } from "@/lib/money";
 import type { ProfitSummary } from "@/lib/profit";
@@ -24,8 +25,7 @@ export type ExpenseRow = {
 type Category = { id: string; name: string; active: boolean };
 type Msg = { ok: boolean; text: string } | null;
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 const label = "grid gap-1.5 text-sm";
 
 const ERRORS: Record<string, string> = {
@@ -55,6 +55,7 @@ export function ExpensesManager({
   summary: ProfitSummary;
 }) {
   const router = useRouter();
+  const { prompt } = useDialogs();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const active = categories.filter((c) => c.active);
@@ -105,7 +106,11 @@ export function ExpensesManager({
     if (await send({ action: "category_add", name: newCat }, "Category added.")) setNewCat("");
   }
   async function voidExpense(r: ExpenseRow) {
-    const reason = window.prompt(`Why void this expense of ${formatMoney(r.amount, currency)}? (It is kept, marked void.)`);
+    const reason = await prompt({
+      title: "Void expense?",
+      message: `Why void this expense of ${formatMoney(r.amount, currency)}? (It is kept, marked void.)`,
+      confirmLabel: "Void",
+    });
     if (reason && reason.trim()) await send({ action: "void", id: r.id, reason }, "Expense voided.");
   }
 
@@ -136,8 +141,8 @@ export function ExpensesManager({
         )}
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card className="min-w-0 lg:col-span-4">
           <CardHeader title="Add expense" />
           <form onSubmit={add} className="grid gap-3">
             <label className={label}>
@@ -185,7 +190,7 @@ export function ExpensesManager({
           </form>
           {/* B9b: rename a category, or switch it off (no new expenses; old ones keep it). */}
           <details className="mt-3 text-sm">
-            <summary className="cursor-pointer select-none text-ink-muted">Manage categories</summary>
+            <summary className="flex min-h-11 cursor-pointer select-none items-center text-ink-muted">Manage categories</summary>
             <ul className="mt-2 grid gap-1">
               {categories.map((c) => (
                 <li key={c.id} className="flex items-center gap-2">
@@ -194,8 +199,8 @@ export function ExpensesManager({
                    
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => {
-                      const name = window.prompt("New name for this category", c.name);
+                    onClick={async () => {
+                      const name = await prompt({ title: "New name for this category", initial: c.name, confirmLabel: "Rename" });
                       if (name && name.trim() && name.trim() !== c.name) void send({ action: "category_rename", id: c.id, name }, "Category renamed.");
                     }}
                   >
@@ -209,13 +214,13 @@ export function ExpensesManager({
             </ul>
           </details>
           {msg && (
-            <p role="status" className={cn("mt-3 rounded-xl border px-3 py-2 text-sm", msg.ok ? "border-line" : "border-danger/30 bg-danger/12 text-danger")}>
+            <Notice tone={msg.ok ? "ok" : "error"} className="mt-3">
               {msg.text}
-            </p>
+            </Notice>
           )}
         </Card>
 
-        <Card className="lg:col-span-8">
+        <Card className="min-w-0 lg:col-span-8">
           <CardHeader title="Expenses" hint={`Total ${money(listTotal)}`} />
           {/* A plain GET form: the filter lives in the URL, the server does the work. */}
           <form method="get" className="mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end">

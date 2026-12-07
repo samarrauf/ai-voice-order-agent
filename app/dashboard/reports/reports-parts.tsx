@@ -151,7 +151,7 @@ export function ProfitGrid({ report, currency }: { report: Report; currency: str
         <p role="note" className="mt-4 rounded-xl border border-line bg-raised px-4 py-3 text-sm text-ink-muted">
           Note: {p.incompleteOrders} {p.incompleteOrders === 1 ? "order has" : "orders have"} items without a cost price, so their cost counts as 0 and the
           profit above is higher than the real figure. Set the costs on the{" "}
-          <Link href="/dashboard/menu" className="font-semibold text-brand-ink underline">
+          <Link href="/dashboard/menu" className="font-semibold text-ink underline underline-offset-2">
             Menu
           </Link>{" "}
           page.
@@ -199,7 +199,7 @@ export function TopItemsCard({ report, currency, i }: { report: Report; currency
         NO_ORDERS
       ) : (
         <div className="-mx-1 overflow-x-auto">
-          <table className="w-full min-w-[20rem] text-sm">
+          <table className="table-cards w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-ink-faint">
                 <th className="px-1 py-2 font-medium">Item</th>
@@ -211,14 +211,14 @@ export function TopItemsCard({ report, currency, i }: { report: Report; currency
             <tbody className="divide-y divide-line">
               {items.map((it, n) => (
                 <tr key={it.name}>
-                  <td className="px-1 py-2">
+                  <td className="px-1 py-2 max-sm:justify-start!">
                     <span className="mr-2 text-xs text-ink-faint tabular-nums">{n + 1}</span>
                     <span className="font-medium">{it.name}</span>
                   </td>
-                  <td className="px-1 py-2 text-right tabular-nums">{it.quantity}</td>
-                  <td className="px-1 py-2 text-right tabular-nums">{money(it.amountPence, currency)}</td>
+                  <td data-label="Sold" className="px-1 py-2 text-right tabular-nums">{it.quantity}</td>
+                  <td data-label="Amount" className="px-1 py-2 text-right tabular-nums">{money(it.amountPence, currency)}</td>
                   {owner && (
-                    <td className="px-1 py-2 text-right tabular-nums">
+                    <td data-label="Profit" className="px-1 py-2 text-right tabular-nums">
                       {money(it.profitPence ?? 0, currency)}
                       {(it.costMissingLines ?? 0) > 0 && <span className="block text-[11px] text-ink-faint">cost missing on {it.costMissingLines}</span>}
                     </td>
@@ -338,7 +338,7 @@ export function UnpaidCard({ report, currency, timeZone, i }: { report: Report; 
         <EmptyState icon={<Wallet size={20} />} title="Nothing owed" message="Every order in this period is fully paid." className="py-8" />
       ) : (
         <div className="-mx-1 overflow-x-auto">
-          <table className="w-full min-w-[28rem] text-sm">
+          <table className="table-cards w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-ink-faint">
                 <th className="px-1 py-2 font-medium">Order</th>
@@ -352,17 +352,19 @@ export function UnpaidCard({ report, currency, timeZone, i }: { report: Report; 
             <tbody className="divide-y divide-line">
               {orders.map((o) => (
                 <tr key={o.id}>
-                  <td className="px-1 py-2">
-                    <span className="font-semibold">{o.orderNumber}</span>
-                    {o.customerName && <span className="block text-xs text-ink-faint">{o.customerName}</span>}
+                  <td data-label="Order" className="px-1 py-2">
+                    <div>
+                      <span className="font-semibold">{o.orderNumber}</span>
+                      {o.customerName && <span className="block text-xs text-ink-faint">{o.customerName}</span>}
+                    </div>
                   </td>
-                  <td className="px-1 py-2 whitespace-nowrap text-ink-muted">{when.format(new Date(o.createdAt))}</td>
-                  <td className="px-1 py-2">{ORDER_TYPE_LABELS[o.type]}</td>
-                  <td className="px-1 py-2">
+                  <td data-label="When" className="px-1 py-2 whitespace-nowrap text-ink-muted">{when.format(new Date(o.createdAt))}</td>
+                  <td data-label="Type" className="px-1 py-2">{ORDER_TYPE_LABELS[o.type]}</td>
+                  <td data-label="Payment" className="px-1 py-2">
                     <Badge tone={o.paymentStatus === "partial" ? "hot" : "danger"}>{PAYMENT_STATUS_LABELS[o.paymentStatus] ?? o.paymentStatus}</Badge>
                   </td>
-                  <td className="px-1 py-2 text-right tabular-nums">{money(o.totalPence, currency)}</td>
-                  <td className="px-1 py-2 text-right font-semibold tabular-nums">{money(o.owedPence, currency)}</td>
+                  <td data-label="Bill" className="px-1 py-2 text-right tabular-nums">{money(o.totalPence, currency)}</td>
+                  <td data-label="Owed" className="px-1 py-2 text-right font-semibold tabular-nums">{money(o.owedPence, currency)}</td>
                 </tr>
               ))}
             </tbody>

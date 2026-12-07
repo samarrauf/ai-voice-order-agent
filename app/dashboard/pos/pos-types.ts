@@ -17,6 +17,8 @@ export type PosItem = {
   optionGroups: PosOptionGroup[];
   /** Lower-case name + aliases, for the search box. */
   search: string;
+  /** The dish photo, if one was uploaded (display only). */
+  imageUrl?: string;
 };
 
 export type PosCategory = { id: string; name: string; items: PosItem[] };

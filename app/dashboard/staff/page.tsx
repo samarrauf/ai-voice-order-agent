@@ -1,4 +1,4 @@
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, ErrorState } from "@/components/ui";
 import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { StaffManager, type StaffEvent, type StaffRow } from "./staff-manager";
@@ -32,9 +32,7 @@ export default async function StaffPage() {
     return (
       <div className="anim-rise">
         <PageHeader title="Staff" />
-        <Card>
-          <p className="text-sm text-ink-muted">Could not load the staff list. Please refresh the page.</p>
-        </Card>
+        <ErrorState title="Could not load the staff list" />
       </div>
     );
   }

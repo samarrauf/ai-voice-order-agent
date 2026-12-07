@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Button, Card, CardHeader } from "@/components/ui";
+import { Button, Card, CardHeader, Notice } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import {
   DEFAULT_THANKYOU_TEMPLATE,
@@ -17,8 +17,7 @@ import {
 // the database). The preview is plain text in a <pre>, so nothing in the
 // template is ever read as HTML.
 
-const input =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint focus:border-line-strong";
+const input = "field";
 
 export function MessagesCard({
   restaurantName,
@@ -130,9 +129,7 @@ export function MessagesCard({
           Default par wapas
         </Button>
         {message && (
-          <span role="status" className={message.ok ? "text-sm text-brand-ink" : "text-sm text-red-400"}>
-            {message.text}
-          </span>
+          <Notice tone={message.ok ? "ok" : "error"}>{message.text}</Notice>
         )}
       </div>
     </Card>

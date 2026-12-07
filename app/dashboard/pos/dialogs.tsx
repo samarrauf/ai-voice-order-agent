@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Check, CircleAlert, CircleCheck, Minus, Plus, Users, X } from "lucide-react";
-import { Badge, Button, cn } from "@/components/ui";
+import { Check, CircleCheck, Minus, Plus, Users, X } from "lucide-react";
+import { Badge, Button, Notice, cn } from "@/components/ui";
 import { formatMoney } from "@/lib/money";
 import { addableOrders, busyLabel } from "@/lib/tables";
 import { PrintButtons } from "../print-buttons";
@@ -43,18 +43,44 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     };
   }, []);
 
+  // Keyboard: focus moves into the popup, Tab stays inside it, and focus goes back afterwards.
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!host) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!frame.current?.contains(document.activeElement)) frame.current?.focus();
+    return () => before?.focus?.();
+  }, [host]);
+  const trapTab = (e: React.KeyboardEvent) => {
+    if (e.key !== "Tab" || !frame.current) return;
+    const items = [...frame.current.querySelectorAll<HTMLElement>("a[href], button:enabled, input:enabled, select:enabled, textarea:enabled")];
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === frame.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   if (!host) return null;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 cursor-default bg-canvas/80 backdrop-blur-sm" />
       <div
+        ref={frame}
+        tabIndex={-1}
+        onKeyDown={trapTab}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="anim-rise relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-canvas sm:max-w-md sm:rounded-3xl"
+        className="popup anim-rise relative flex max-h-[92dvh] w-full flex-col rounded-t-card border border-line-strong shadow-2xl shadow-canvas outline-none! sm:max-w-md sm:rounded-card"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-3">
-          <h2 className="min-w-0 truncate font-display text-xl font-semibold tracking-tight">{title}</h2>
+          <h2 className="min-w-0 truncate font-display text-xl font-bold tracking-tight">{title}</h2>
           <button
             type="button"
             aria-label="Close"
@@ -74,10 +100,9 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 /** A red one-line problem message. */
 export function ErrorNote({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/12 px-3 py-2.5 text-sm text-danger">
-      <CircleAlert size={16} aria-hidden className="shrink-0" />
-      {children}
-    </p>
+    <Notice tone="error">
+      <div className="flex items-start gap-2">{children}</div>
+    </Notice>
   );
 }
 

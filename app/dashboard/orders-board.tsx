@@ -2,11 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Armchair, ArrowRight, Ban, CircleAlert, Clock, Inbox, Phone, RotateCcw, Store, X } from "lucide-react";
-import { Badge, Button, Card, EmptyState, FilterChips, PageHeader, StatusBadge, cn } from "@/components/ui";
+import { Armchair, ArrowRight, Ban, Clock, Inbox, Phone, RotateCcw, Store, X } from "lucide-react";
+import { Badge, Button, Card, EmptyState, FilterChips, Notice, PageHeader, StatusBadge, cn } from "@/components/ui";
 import { PaymentStatusBadge } from "@/components/ui/payment-status-badge";
 import { formatMoney } from "@/lib/money";
-import { NewOrderLink } from "./new-order-link";
 import { PrintButtons } from "./print-buttons";
 import { ThankYouButton } from "./thankyou-button";
 import { CostLine } from "./cost-line";
@@ -51,6 +50,15 @@ const sourceLabel = (o: BoardOrder) =>
 // A fixed time zone so the server and the browser print the same time.
 const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+// A coloured edge per status, so the board can be read from across the kitchen.
+const STATUS_EDGE: Record<string, string> = {
+  new: "border-t-status-new",
+  accepted: "border-t-status-new",
+  preparing: "border-t-status-preparing",
+  ready: "border-t-status-ready",
+  cancelled: "border-t-danger",
+};
 
 // Icon shown next to where the order came from. Anything else is a table order.
 const SOURCE_ICON: Record<string, typeof Phone> = { phone: Phone, staff_phone: Phone, walk_in: Store };
@@ -121,7 +129,6 @@ export function OrdersBoard({
     <div>
       <PageHeader
         title="Orders"
-        actions={<NewOrderLink />}
         subtitle={
           <span className="inline-flex items-center gap-2">
             <span aria-hidden className="dot-pulse size-2 rounded-full bg-status-ready" />
@@ -139,10 +146,9 @@ export function OrdersBoard({
       />
 
       {error && (
-        <p role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/12 px-4 py-3 text-sm text-danger">
-          <CircleAlert size={16} aria-hidden className="shrink-0" />
+        <Notice tone="error" className="mb-4">
           {error}
-        </p>
+        </Notice>
       )}
 
       {visible.length === 0 ? (
@@ -172,9 +178,11 @@ export function OrdersBoard({
               <li
                 key={o.id}
                 className={cn(
-                  "flex flex-col rounded-2xl border bg-surface p-5 transition-colors duration-200",
-                  isNew ? "order-new border-status-new/40" : "anim-rise border-line hover:border-line-strong",
-                  !next && "opacity-70",
+                  // glass-flat: no blur, because the board can hold many cards.
+                  "glass-flat lift flex min-w-0 flex-col rounded-card border-t-4! p-5",
+                  isNew ? "order-new" : "anim-rise",
+                  STATUS_EDGE[o.status],
+                  !next && "opacity-75",
                 )}
               >
                 <div className="flex items-start justify-between gap-3">
@@ -226,7 +234,7 @@ export function OrdersBoard({
                             type="button"
                             onClick={() => setDialog({ kind: "void", order: o, item: { id: i.id, name: i.name, quantity: i.quantity } })}
                             aria-label={`Void ${i.name}`}
-                            className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-line px-2 text-xs font-semibold text-ink-muted hover:border-danger/40 hover:text-danger"
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-muted hover:border-danger/40 hover:text-danger"
                           >
                             <X size={13} aria-hidden /> Void
                           </button>

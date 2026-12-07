@@ -3,8 +3,9 @@
 import { BILL_UNPAID_ERROR } from "@/lib/tables";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarX, CircleAlert, Clock, Phone, Search, Users } from "lucide-react";
-import { Badge, Button, Card, EmptyState, FilterChips, PageHeader, StatusBadge, cn } from "@/components/ui";
+import { CalendarX, Clock, Phone, Search, Users } from "lucide-react";
+import { useDialogs } from "../confirm-dialog";
+import { Badge, Button, Card, EmptyState, FilterChips, Notice, PageHeader, StatusBadge, cn } from "@/components/ui";
 
 export type Range = "today" | "tomorrow" | "week" | "custom";
 
@@ -75,7 +76,7 @@ export function BookingsBoard({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null); // booking whose Cancel is waiting for a yes
+  const { confirm } = useDialogs();
   const [error, setError] = useState<string | null>(null);
   const [loadingDay, startTransition] = useTransition();
 
@@ -89,7 +90,6 @@ export function BookingsBoard({
   function goTo(nextRange: Range, date?: string) {
     const params = new URLSearchParams({ range: nextRange });
     if (nextRange === "custom") params.set("date", date ?? customDate);
-    setConfirmId(null);
     startTransition(() => router.replace(`/dashboard/bookings?${params}`));
   }
 
@@ -109,7 +109,6 @@ export function BookingsBoard({
   async function run(booking: BoardBooking, steps: (() => Promise<PostResult>)[]) {
     setBusyId(booking.id);
     setError(null);
-    setConfirmId(null);
     for (const step of steps) {
       const r = await step();
       if (!r.ok) {
@@ -153,6 +152,11 @@ export function BookingsBoard({
       setStatus(b, "completed"),
     ]);
 
+  async function cancelBooking(b: BoardBooking) {
+    const ok = await confirm({ title: `Cancel booking ${b.reference}?`, message: "Cancel this booking for good?", confirmLabel: "Yes, cancel", danger: true });
+    if (ok) void run(b, [setStatus(b, "cancelled")]);
+  }
+
   const subtitle = (
     <span className="inline-flex items-center gap-2">
       <span aria-hidden className="dot-pulse size-2 rounded-full bg-status-ready" />
@@ -172,7 +176,7 @@ export function BookingsBoard({
             aria-label="Pick a date"
             value={customDate}
             onChange={(e) => e.target.value && goTo("custom", e.target.value)}
-            className="min-h-11 rounded-xl border border-line bg-raised px-3 text-sm text-ink [color-scheme:dark] focus:border-brand-line focus:outline-none"
+            className="field w-auto!"
           />
         )}
         {range === "today" && <span className="text-xs text-ink-faint">{formatDate(today)}</span>}
@@ -186,15 +190,14 @@ export function BookingsBoard({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search name, phone or B-2001"
-          className="min-h-11 w-full rounded-xl border border-line bg-raised pl-11 pr-4 text-sm text-ink placeholder:text-ink-faint focus:border-brand-line focus:outline-none"
+          className="field pl-11!"
         />
       </label>
 
       {error && (
-        <p role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/12 px-4 py-3 text-sm text-danger">
-          <CircleAlert size={16} aria-hidden className="shrink-0" />
+        <Notice tone="error" className="mb-4">
           {error}
-        </p>
+        </Notice>
       )}
 
       {visible.length === 0 ? (
@@ -219,7 +222,7 @@ export function BookingsBoard({
               <li
                 key={b.id}
                 className={cn(
-                  "anim-rise flex flex-col rounded-2xl border border-line bg-surface p-5 transition-colors duration-200 hover:border-line-strong",
+                  "glass-flat lift anim-rise flex min-w-0 flex-col rounded-card p-5",
                   finished && "opacity-70",
                 )}
               >
@@ -239,7 +242,7 @@ export function BookingsBoard({
 
                 <div className="mt-4 flex-1 space-y-2 border-t border-line pt-4 text-sm">
                   <p className="font-semibold">{b.name}</p>
-                  <a href={`tel:${b.phone.replace(/\s/g, "")}`} className="flex w-fit items-center gap-1.5 text-ink-muted hover:text-ink">
+                  <a href={`tel:${b.phone.replace(/\s/g, "")}`} className="flex min-h-11 w-fit items-center gap-1.5 text-ink-muted hover:text-ink">
                     <Phone size={13} aria-hidden />
                     <span className="tabular-nums">{b.phone}</span>
                   </a>
@@ -255,34 +258,18 @@ export function BookingsBoard({
 
                 {b.status === "confirmed" && (
                   <div className="mt-4 space-y-2">
-                    {confirmId === b.id ? (
-                      <div role="group" aria-label="Confirm cancel" className="rounded-xl border border-danger/30 bg-danger/12 p-3">
-                        <p className="mb-2 text-sm font-semibold text-danger">Cancel this booking for good?</p>
-                        <div className="flex gap-2">
-                          <Button onClick={() => run(b, [setStatus(b, "cancelled")])} disabled={busy} className="flex-1">
-                            {busy ? "Saving..." : "Yes, cancel"}
-                          </Button>
-                          <Button onClick={() => setConfirmId(null)} disabled={busy} className="flex-1">
-                            Keep it
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <Button variant="primary" size="lg" onClick={() => seat(b)} disabled={busy || !b.table_id} className="w-full">
-                          {busy ? "Saving..." : "Seat now"}
+                      <Button variant="primary" size="lg" onClick={() => seat(b)} disabled={busy || !b.table_id} className="w-full">
+                        {busy ? "Saving..." : "Seat now"}
+                      </Button>
+                      {!b.table_id && <p className="text-xs text-ink-faint">No table is assigned, so it cannot be seated.</p>}
+                      <div className="flex gap-2">
+                        <Button onClick={() => run(b, [setStatus(b, "no_show")])} disabled={busy} className="flex-1">
+                          No-show
                         </Button>
-                        {!b.table_id && <p className="text-xs text-ink-faint">No table is assigned, so it cannot be seated.</p>}
-                        <div className="flex gap-2">
-                          <Button onClick={() => run(b, [setStatus(b, "no_show")])} disabled={busy} className="flex-1">
-                            No-show
-                          </Button>
-                          <Button onClick={() => setConfirmId(b.id)} disabled={busy} className="flex-1">
-                            Cancel
-                          </Button>
-                        </div>
-                      </>
-                    )}
+                        <Button onClick={() => cancelBooking(b)} disabled={busy} className="flex-1">
+                          Cancel
+                        </Button>
+                      </div>
                   </div>
                 )}
 

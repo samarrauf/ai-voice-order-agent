@@ -8,5 +8,4 @@ export const METHODS = [
 ] as const;
 export type Method = (typeof METHODS)[number]["key"];
 
-export const FIELD =
-  "min-h-11 w-full rounded-xl border border-line bg-raised px-3 text-sm text-ink placeholder:text-ink-faint transition-colors duration-200 hover:border-line-strong";
+export const FIELD = "field";

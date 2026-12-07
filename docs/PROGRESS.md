@@ -28,10 +28,18 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 | B8c (P10c) | Reports/Bookings/Menu offline (sirf parhna, cached copy) | DONE, commit ka intezar |
 | B9 | Phase B review (security, paisa, cost leak) | DONE (fixes), commit ka intezar; baqi masail neeche |
 | B9b | Review faislay: refund method, offline queue roles, drawer expense privacy, test isolation, Home business day | DONE, commit ka intezar |
-| B10 | UI polish | baqi |
+| B10 | UI polish | DONE, commit ka intezar |
 
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
+
+## B10 (UI polish) ka khulasa
+- Status: koi migration nahi. Sab dashboard pages naye glass look mein, ek confirm/prompt popup (app/dashboard/confirm-dialog.tsx), Notice/ErrorState/PageSkeleton, loading.tsx + error.tsx, phone par tables card view; "/" ab /dashboard par redirect.
+- Faislay: POS tiles memoised (pos/menu-grid.tsx), tiles par blur/animation nahi; CPU 4x par tap se cart ~80ms median (45 tiles). PosItem mein sirf dikhane ko imageUrl. Orders page ka apna New Order button hata.
+- Faislay: screenshots installed Chrome + CDP se (Playwright install nahi), throwaway "vitest-run-ui" restaurant; design-samples/b10/ (gitignored). Reference ke table search/progress bar naye feature hote, nahi banaye.
+- Baqi masail: print pages ka design nahi chheda; offline pages/popups (SW) browser mein poore nahi dekhe.
+- Tests: koi test badla ya kam nahi. Lint, type-check, build pass; poora suite 1343 mein 1323 pass, 20 (add-items) internet tootne se fail, woh file akeli 27/27 pass.
+- Baad ka fix: Tables "Clear anyway" popup ab restaurant ki currency mein (pehle hamesha £); guard test tests/currency-ui.pure.test.ts. Pure suite 613 pass.
 
 ## B9b (review faislay) ka khulasa
 - Status: migration 0038 owner ne run ki (record_refund_tx, cancel_order_tx, shift trigger: method_mismatch/method_overrefund/shift_required, event par no_shift). Lint, type-check, pure + live tests pass.

@@ -1,4 +1,4 @@
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, ErrorState } from "@/components/ui";
 import { DEFAULT_CURRENCY } from "@/lib/money";
 import { can } from "@/lib/permissions";
 import { formatPlacedAt } from "@/lib/receipt";
@@ -64,9 +64,7 @@ export default async function ShiftsPage() {
     return (
       <div className="anim-rise">
         <PageHeader title="Shifts" />
-        <Card>
-          <p className="text-sm text-ink-muted">Could not load the shifts. Please refresh the page.</p>
-        </Card>
+        <ErrorState title="Could not load the shifts" />
       </div>
     );
   }

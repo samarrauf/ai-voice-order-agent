@@ -15,6 +15,7 @@ import {
   type OfflineOrderEntry,
   type QueueEntry,
 } from "@/lib/offline-queue";
+import { useDialogs } from "../confirm-dialog";
 import { useOffline, type ReviewRow } from "../offline/offline-provider";
 import { ErrorNote, Modal, Stepper } from "./dialogs";
 import { OPTION_LABELS, type ReviewOption } from "@/lib/offline-review";
@@ -256,6 +257,7 @@ function OtherTableDialog({ row, onPick, onClose }: { row: ReviewRow; onPick: (t
 /** The POS panel: this device's offline queue (orders, payments, shift, expenses) and the server's review list. */
 export function OfflineQueuePanel({ currency }: { currency: string }) {
   const off = useOffline();
+  const { confirm } = useDialogs();
   const print = useReceipt(currency);
   const [paying, setPaying] = useState<OfflineOrderEntry | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -269,7 +271,15 @@ export function OfflineQueuePanel({ currency }: { currency: string }) {
 
   async function resolve(r: ReviewRow, decision: ReviewOption, table?: { id: string; party: number }) {
     if (!off || busyKey) return;
-    if (decision === "discard" && !window.confirm(`Discard offline order ${r.local_number}? No order is made. Do this only if it was entered again by hand or never happened.`)) return;
+    if (decision === "discard") {
+      const ok = await confirm({
+        title: "Discard offline order?",
+        message: `Discard offline order ${r.local_number}? No order is made. Do this only if it was entered again by hand or never happened.`,
+        confirmLabel: "Discard",
+        danger: true,
+      });
+      if (!ok) return;
+    }
     setBusyKey(r.client_key);
     setMessage(null);
     try {

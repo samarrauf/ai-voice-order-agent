@@ -6,7 +6,7 @@ export type Chip<K extends string = string> = { key: K; label: string; count?: n
 
 /**
  * A row of small rounded filter buttons (Today, Yesterday... or New, Preparing...).
- * The selected chip is outlined in the accent colour. On a narrow screen the
+ * The selected chip is filled with the accent colour. On a narrow screen the
  * row scrolls sideways instead of wrapping.
  */
 export function FilterChips<K extends string>({
@@ -38,7 +38,7 @@ export function FilterChips<K extends string>({
             className={cn(
               "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors duration-200 disabled:cursor-default",
               active
-                ? "border-brand-line bg-brand-tint text-brand-ink"
+                ? "border-brand bg-brand text-on-brand"
                 : "border-line bg-raised text-ink-muted enabled:hover:border-line-strong enabled:hover:text-ink",
             )}
           >
@@ -47,7 +47,7 @@ export function FilterChips<K extends string>({
               <span
                 className={cn(
                   "min-w-6 rounded-full px-1.5 py-0.5 text-center text-xs font-bold tabular-nums",
-                  active ? "bg-brand text-on-brand" : "bg-sage/20 text-sage-ink",
+                  active ? "bg-canvas text-ink" : "bg-sage/20 text-ink",
                 )}
               >
                 {chip.count}

@@ -16,6 +16,7 @@ export type PosItemRow = {
   base_price: number | string;
   is_available: boolean;
   aliases: string[] | null;
+  image_url?: string | null;
   item_sizes: PosSizeRow[];
 };
 export type PosCategoryRow = { id: string; name: string; menu_items: PosItemRow[] };
@@ -23,7 +24,7 @@ export type PosCategoryRow = { id: string; name: string; menu_items: PosItemRow[
 export type PosOptionRow = DbOption & { max_select: number; is_available: boolean };
 
 export const POS_CATEGORY_SELECT = `id, name,
-         menu_items ( id, category_id, name, base_price, is_available, aliases,
+         menu_items ( id, category_id, name, base_price, is_available, aliases, image_url,
            item_sizes ( name, price, is_default, sort_order ) )`;
 
 /** Display categories. Only AVAILABLE options are offered on screen (as before). */
@@ -62,6 +63,7 @@ export function buildPosCategories(rows: PosCategoryRow[], optionRows: PosOption
           sizes,
           optionGroups: groupsFor(item),
           search: [item.name, ...(item.aliases ?? [])].join(" ").toLowerCase(),
+          ...(item.image_url ? { imageUrl: item.image_url } : {}),
         };
       }),
     }))

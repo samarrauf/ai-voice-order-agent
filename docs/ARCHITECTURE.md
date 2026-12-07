@@ -4,7 +4,7 @@ Next 16.4.6 / React 19.3 / Supabase / vitest 5 / zod 4. Koi secret ya key ki val
 
 ## 1. Top-level folders
 - `app/` App Router: `api/`, `dashboard/`, `olive-n-spice/` (public site), `test-chat/`, `page.tsx`, `layout.tsx`, `globals.css`
-- `components/charts/` CapsuleBars, Donut, Gauge, Sparkline (inline SVG/CSS, --chart-1..8) | `components/ui/` shared UI (CountUp bhi), import from `@/components/ui`: GlassCard (default/accent/flat), Card, KpiCard (accent, icon, count-up), Button (primary/secondary/ghost), IconButton, Badge (=Pill), FilterChips (=FilterPills), SearchInput, Avatar, Tooltip (CSS), SectionHeader, EmptyState, Skeleton, PageHeader, PillTabs, StatusBadge, NAV_ICONS (icons.tsx, lucide)
+- `components/charts/` CapsuleBars, Donut, Gauge, Sparkline (inline SVG/CSS, --chart-1..8) | `components/ui/` shared UI (CountUp bhi), import from `@/components/ui`: GlassCard (default/accent/flat), Card, KpiCard (accent, icon, count-up), Button (primary/secondary/ghost), IconButton, Badge (=Pill), FilterChips (=FilterPills), SearchInput, Avatar, Tooltip (CSS), SectionHeader, EmptyState, Skeleton, PageHeader, PillTabs, StatusBadge, Notice, ErrorState, PageSkeleton, `.field` input class (globals.css), dashboard popups: `app/dashboard/confirm-dialog.tsx` useDialogs() confirm/prompt, NAV_ICONS (icons.tsx, lucide)
 - `lib/` server logic (neeche section 2) | `data/sites/olive-n-spice/{config,hero,menu}.ts` typed site data
 - `supabase/` `migrations/`, `seed.sql` (Napoli), `seed/olive-n-spice.sql`, `seed_tables.sql`
 - `scripts/`, `tests/`, `test-results/`, `design-samples/` (gitignored), `public/`, `proxy.ts`, `.claude/launch.json`

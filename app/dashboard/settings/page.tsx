@@ -1,4 +1,4 @@
-import { Card, CardHeader, PageHeader } from "@/components/ui";
+import { Card, CardHeader, PageHeader, ErrorState } from "@/components/ui";
 import { MESSAGE_COLUMNS, SETTINGS_COLUMNS } from "@/lib/settings";
 import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -28,9 +28,7 @@ export default async function SettingsPage() {
     return (
       <div className="anim-rise">
         <PageHeader title="Settings" />
-        <Card>
-          <p className="text-sm text-ink-muted">Could not load the settings. Please refresh the page.</p>
-        </Card>
+        <ErrorState title="Could not load the settings" />
       </div>
     );
   }

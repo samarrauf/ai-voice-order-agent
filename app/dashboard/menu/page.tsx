@@ -1,4 +1,4 @@
-import { Card, PageHeader } from "@/components/ui";
+import { PageHeader, ErrorState } from "@/components/ui";
 import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { can } from "@/lib/permissions";
@@ -82,9 +82,7 @@ export default async function MenuPage() {
     return (
       <div className="anim-rise">
         <PageHeader title="Menu" />
-        <Card>
-          <p className="text-sm text-ink-muted">Could not load the menu. Please refresh the page.</p>
-        </Card>
+        <ErrorState title="Could not load the menu" />
       </div>
     );
   }
