@@ -33,6 +33,10 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
 
+## H1 (Olive handover audit) ka khulasa
+- Status: sirf docs (`docs/HANDOVER-NOTES.md`); koi code/migration nahi, Olive data sirf parha. Tenant tests (tenancy, olive-onboarding, settings, host-routing, login-theme) 99 pass; lint, type-check pass; commit ka intezar.
+- Baqi masail: delivery areas ka UI nahi (Olive 0 areas); login host se restaurant mehdood nahi; password reset script nahi; owner ke menu badalne par olive-onboarding menu test fail hoga.
+
 ## B10 (UI polish) ka khulasa
 - Status: koi migration nahi. Sab dashboard pages naye glass look mein, ek confirm/prompt popup (app/dashboard/confirm-dialog.tsx), Notice/ErrorState/PageSkeleton, loading.tsx + error.tsx, phone par tables card view; "/" ab /dashboard par redirect.
 - Faislay: POS tiles memoised (pos/menu-grid.tsx), tiles par blur/animation nahi; CPU 4x par tap se cart ~80ms median (45 tiles). PosItem mein sirf dikhane ko imageUrl. Orders page ka apna New Order button hata.
