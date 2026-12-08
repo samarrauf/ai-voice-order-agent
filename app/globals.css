@@ -173,6 +173,43 @@ html[data-lite] .lift:hover { transform: none; }
 }
 .dash ::selection { background: color-mix(in oklab, var(--color-highlight) 35%, transparent); }
 
+/* ---- Side navigation (app/dashboard/nav-menus.tsx) ----
+   Fits a short laptop screen: spacing tightens with the height, the main list
+   scrolls if it still does not fit, and the foot group (Staff, Settings, Sign
+   out) always stays visible. Rows are 44px or more. */
+.nav-rail {
+  top: 1rem; bottom: 1rem; left: 0.5rem;
+  width: 4rem;
+  padding: 0.5rem 0;
+  border-radius: 2rem;
+  --nav-gap: 0.375rem;
+}
+.nav-rail-list { display: flex; flex-direction: column; gap: var(--nav-gap, 0.125rem); }
+.nav-rail-list > li { flex: none; display: flex; flex-direction: column; align-items: center; }
+.nav-rail-list > li > form { display: flex; justify-content: center; width: 100%; }
+.nav-rail-main {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+.nav-rail-foot { flex: none; margin-top: 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--color-line); }
+/* The scrolling list would cut an outside focus ring. */
+.dash .nav-rail :focus-visible { outline-offset: -2px; }
+@media (min-width: 68.75rem) {
+  .nav-rail { left: 1rem; width: 13rem; border-radius: 1.75rem; }
+  .nav-rail-list > li { align-items: stretch; }
+  .nav-rail-list { padding-inline: 0.5rem; }
+}
+@media (max-height: 820px) {
+  .nav-rail { --nav-gap: 0.125rem; }
+}
+@media (max-height: 700px) {
+  .nav-rail { top: 0.5rem; bottom: 0.5rem; --nav-gap: 0px; }
+}
+
 /* Soft glow behind the login card. */
 .login-glow {
   position: absolute;

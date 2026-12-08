@@ -58,6 +58,14 @@ export function navFor(role: StaffRole | null | undefined, group?: NavItem["grou
   return NAV_ITEMS.filter((item) => (!group || item.group === group) && (!item.capability || can(role, item.capability)));
 }
 
+/** How many sections get their own button in the phone bottom bar; "More" opens all of them. */
+export const PHONE_BAR_COUNT = 4;
+
+/** Phone bottom bar: the first few items this role may open (the rest are in the "More" drawer). */
+export function phoneBarItems(role: StaffRole | null | undefined): NavItem[] {
+  return navFor(role).slice(0, PHONE_BAR_COUNT);
+}
+
 /** True when `pathname` belongs to `item`. */
 export function isNavActive(pathname: string, item: Pick<NavItem, "href" | "exact">): boolean {
   return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);

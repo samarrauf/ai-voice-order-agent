@@ -33,6 +33,18 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
 
+## H1c (restaurant ke hisaab se tab icon aur naam) ka khulasa
+- Status: koi migration nahi. `lib/pos-brand.ts` + `public/brand/pos/` (icons, manifests), dashboard layout `generateMetadata`; lint, type-check, build, poora suite (92 files, 1358 tests) pass; commit ka intezar.
+- Faislay: login ho to session wala restaurant, warna host (POS_HOST = Olive, ai-voice-order-agent.vercel.app = Napoli, baqi neutral "Restaurant POS"). Logo chaura hai, is liye monogram O / N. `app/favicon.ico` -> `public/favicon.ico`; `sw.js` nahi badla.
+- Check: teeno host ka login head (curl, dev server); localhost par Olive login ke saath Olive. Asli tab icon aur "Install app" production par dekhna baqi.
+- Baqi masail: pehle se installed POS ka naam/icon Chrome der se badalta hai (zarurat ho to dobara install); offline "You are offline" page ka naam "Offline" hi hai.
+
+## H1b (navigation labels aur har screen par fit) ka khulasa
+- Status: koi migration nahi. Naya `app/dashboard/nav-menus.tsx`; 1100px+ par naam wali patti, 768-1099 icon + tooltip, phone par 4 buttons + "More" drawer; lint, type-check, build, poora suite (91 files, 1349 tests) pass; commit ka intezar.
+- Faislay: Staff/Settings/Sign out alag group mein hamesha nazar aate hain, upar wali list zarurat par scroll; breakpoint rem mein (68.75rem), px wala md se haar jata tha.
+- Check: Chrome screenshots design-samples/h1b/ (owner, staff, Napoli aur Olive theme); temporary restaurant delete ho gaya.
+- Baqi masail: 560px se kam height par kuch items scroll se; dev console mein purani `Date.now()` prerender warnings (login page par bhi).
+
 ## H1 (Olive handover audit) ka khulasa
 - Status: sirf docs (`docs/HANDOVER-NOTES.md`); koi code/migration nahi, Olive data sirf parha. Tenant tests (tenancy, olive-onboarding, settings, host-routing, login-theme) 99 pass; lint, type-check pass; commit ka intezar.
 - Baqi masail: delivery areas ka UI nahi (Olive 0 areas); login host se restaurant mehdood nahi; password reset script nahi; owner ke menu badalne par olive-onboarding menu test fail hoga.

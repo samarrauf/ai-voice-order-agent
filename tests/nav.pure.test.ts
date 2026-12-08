@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_ITEMS, isNavActive, navFor, pageTitleFor } from "@/lib/nav";
+import { NAV_ITEMS, PHONE_BAR_COUNT, isNavActive, navFor, pageTitleFor, phoneBarItems } from "@/lib/nav";
 import { STAFF_ROLES } from "@/lib/permissions";
 
 const ids = (role: Parameters<typeof navFor>[0]) => navFor(role).map((i) => i.id);
@@ -46,6 +46,24 @@ describe("navFor (role filter via can())", () => {
     expect(new Set(NAV_ITEMS.map((i) => i.id)).size).toBe(NAV_ITEMS.length);
     expect(new Set(NAV_ITEMS.map((i) => i.href)).size).toBe(NAV_ITEMS.length);
     for (const i of NAV_ITEMS) expect(i.href.startsWith("/dashboard")).toBe(true);
+  });
+});
+
+describe("rail groups and phone bar keep every role's list", () => {
+  it("main + foot is exactly the role's list, so no item is lost between the two rail groups", () => {
+    for (const role of STAFF_ROLES) {
+      expect([...navFor(role, "main"), ...navFor(role, "foot")]).toEqual(navFor(role));
+    }
+  });
+  it("the phone bar is the start of the role's own list (the drawer shows all of it)", () => {
+    for (const role of STAFF_ROLES) {
+      expect(phoneBarItems(role)).toHaveLength(PHONE_BAR_COUNT);
+      expect(phoneBarItems(role)).toEqual(navFor(role).slice(0, PHONE_BAR_COUNT));
+    }
+    expect(phoneBarItems("staff").map((i) => i.id)).not.toContain("reports");
+  });
+  it("every item has a name to show", () => {
+    for (const i of NAV_ITEMS) expect(i.label.trim().length).toBeGreaterThan(0);
   });
 });
 

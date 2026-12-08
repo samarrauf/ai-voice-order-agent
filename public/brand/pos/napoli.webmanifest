@@ -1,0 +1,36 @@
+{
+  "name": "Napoli POS",
+  "short_name": "Napoli POS",
+  "description": "Restaurant POS. New orders keep working when the internet drops.",
+  "start_url": "/dashboard/pos",
+  "scope": "/dashboard/",
+  "display": "standalone",
+  "background_color": "#1E293B",
+  "theme_color": "#1E293B",
+  "icons": [
+    {
+      "src": "/brand/pos/napoli-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pos/napoli-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pos/napoli-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/pos/napoli.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

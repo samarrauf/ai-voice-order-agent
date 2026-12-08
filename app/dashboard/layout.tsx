@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { CSSProperties } from "react";
@@ -10,6 +10,7 @@ import { chartCssVars, chartPalette } from "@/lib/chart-palette";
 import { resolveTheme } from "@/lib/color";
 import { LITE_INIT_SCRIPT } from "@/lib/lite-mode";
 import { loginThemeForHost, type LoginTheme } from "@/lib/login-theme";
+import { posBrandKey, posMetadata } from "@/lib/pos-brand";
 import { getStaffSession } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { cn } from "@/components/ui";
@@ -34,6 +35,9 @@ const uiFont = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-ui-face
 // not know the restaurant, so no restaurant name, theme or splash is shown.
 // After login the restaurant (and so its theme) comes from the login session.
 
+// One branding read per page render: the tab metadata and the shell both need it.
+const loadBranding = cache(getBranding);
+
 /** Name, time zone and "new orders waiting" for the shell, read in parallel. All of them fail soft. */
 async function shellInfo(staff: { staffId: string; restaurantId: string }) {
   const [restaurant, account, pending] = await Promise.all([
@@ -55,7 +59,7 @@ async function shellInfo(staff: { staffId: string; restaurantId: string }) {
 async function Shell({ children }: { children: React.ReactNode }) {
   const staff = await getStaffSession();
   const [branding, info] = staff
-    ? await Promise.all([getBranding(staff.restaurantId), shellInfo(staff)])
+    ? await Promise.all([loadBranding(staff.restaurantId), shellInfo(staff)])
     : [DEFAULT_BRANDING, null];
 
   // Logged out: only the public look for this host (lib/login-theme.ts); unknown host = neutral.
@@ -151,8 +155,12 @@ function LoginFrame({ children, theme }: { children: React.ReactNode; theme: Log
   );
 }
 
-// P10: the POS can be installed and works offline (public/manifest.webmanifest, public/sw.js).
-export const metadata: Metadata = { manifest: "/manifest.webmanifest" };
+// Tab title, icons and the manifest of the installable POS (P10), per restaurant (lib/pos-brand.ts).
+export async function generateMetadata(): Promise<Metadata> {
+  const staff = await getStaffSession();
+  const restaurantName = staff ? (await loadBranding(staff.restaurantId)).name : null;
+  return posMetadata(posBrandKey((await headers()).get("host"), restaurantName));
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (

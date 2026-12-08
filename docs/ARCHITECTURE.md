@@ -68,7 +68,9 @@ Next 16.4.6 / React 19.3 / Supabase / vitest 5 / zod 4. Koi secret ya key ki val
 - Status: `/api/staff/update-order-status` (new|preparing|ready|completed; cancelled/completed final). Bookings: update-booking-status, seat-table, clear-table.
 
 ## 7b. Dashboard shell
-`app/dashboard/layout.tsx` (session, branding, accent vars, pending-orders count, lite script) -> `app-shell.tsx` (client: floating sidebar lg+, bottom bar below lg, top bar, avatar menu with `lite-switch.tsx`, `restaurant-clock.tsx`). Glass tokens/classes (.glass, .glass-accent, .stagger, html[data-lite]) `app/globals.css`.
+`app/dashboard/layout.tsx` (session, branding, accent vars, pending-orders count, lite script) -> `app-shell.tsx` (client: top bar, avatar menu with `lite-switch.tsx`, `restaurant-clock.tsx`) + `nav-menus.tsx` (side rail: icon + name at 68.75rem+, icon + tooltip from md; phone bottom bar + "More" drawer; links only from `lib/nav.ts`; height rules `.nav-rail` in globals.css). Glass tokens/classes (.glass, .glass-accent, .stagger, html[data-lite]) `app/globals.css`.
+
+Tab ka naam, favicon, apple-touch-icon aur manifest: `lib/pos-brand.ts` (login = session wala restaurant, warna host) -> dashboard layout `generateMetadata`; files `public/brand/pos/`. `app/favicon.ico` mat rakho (Next har page par laga deta hai); default icon `public/favicon.ico`.
 
 ## 7c. Cost aur profit (B2, sirf owner)
 Cost `menu_costs` mein (menu tables par anon read policies hain, is liye wahan column nahi). Order bikne par `create_order_tx` cost khud nikalta hai (browser ki cost ignore). view_cost/view_profit/manage_expenses = owner. Cost sirf: price-preview (`lines[].cost`), orders board loader, menu page, Home `profit`, Expenses page. Bill/KOT/agent/website/manager/staff mein kabhi nahi (`tests/cost-profit.test.ts` har response ke keys dhoondta hai).

@@ -1,0 +1,36 @@
+{
+  "name": "Olive 'n Spice POS",
+  "short_name": "Olive POS",
+  "description": "Restaurant POS. New orders keep working when the internet drops.",
+  "start_url": "/dashboard/pos",
+  "scope": "/dashboard/",
+  "display": "standalone",
+  "background_color": "#3E5030",
+  "theme_color": "#3E5030",
+  "icons": [
+    {
+      "src": "/brand/pos/olive-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pos/olive-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pos/olive-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/pos/olive.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
