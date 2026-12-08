@@ -33,6 +33,12 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
 
+## H1d (Olive website favicon) ka khulasa
+- Status: koi migration nahi. `app/olive-n-spice/_lib/seo.ts` (`siteIcons`) + `layout.tsx`; lint, type-check, build, poora suite (93 files, 1362 tests) pass; commit ka intezar.
+- Faislay: header logo chaura hai, is liye POS wale `public/brand/pos/olive-{32,180,512}.png`; title nahi badla. `public/favicon.ico` (Create Next App default) ki jagah neutral POS icon.
+- Check: dev server par website host ke `/` aur `/menu` ka head; POS hosts ke icons waise hi. Asli tab icon production par dekhna baqi (browser purana favicon cache rakhta hai).
+- Baqi masail: website host ke 404 page aur seedhe `/favicon.ico` par neutral icon aata hai, Olive ka nahi.
+
 ## H1c (restaurant ke hisaab se tab icon aur naam) ka khulasa
 - Status: koi migration nahi. `lib/pos-brand.ts` + `public/brand/pos/` (icons, manifests), dashboard layout `generateMetadata`; lint, type-check, build, poora suite (92 files, 1358 tests) pass; commit ka intezar.
 - Faislay: login ho to session wala restaurant, warna host (POS_HOST = Olive, ai-voice-order-agent.vercel.app = Napoli, baqi neutral "Restaurant POS"). Logo chaura hai, is liye monogram O / N. `app/favicon.ico` -> `public/favicon.ico`; `sw.js` nahi badla.

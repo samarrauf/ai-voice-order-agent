@@ -14,6 +14,19 @@ const robots: Metadata["robots"] = site.seo.allowIndexing
 /** The address visitors see on the website's own domain: "/olive-n-spice/menu" -> "/menu". */
 const cleanPath = (path: string) => siteHref(path, SITE_HOST);
 
+/**
+ * Browser-tab and home-screen icons of the website: the same mark as the Olive POS
+ * (public/brand/pos/). The header logo is far too wide to read at 32px.
+ * Set once in the website's layout; its pages inherit them.
+ */
+export const siteIcons: Metadata["icons"] = {
+  icon: [
+    { url: "/brand/pos/olive-32.png", sizes: "32x32", type: "image/png" },
+    { url: "/brand/pos/olive-512.png", sizes: "512x512", type: "image/png" },
+  ],
+  apple: [{ url: "/brand/pos/olive-180.png", sizes: "180x180", type: "image/png" }],
+};
+
 /** Title, description, Open Graph (link preview) and robots for one page. */
 export function pageMetadata(page: { title?: string; description: string; path: string }): Metadata {
   const fullTitle = page.title ? `${page.title} | ${site.name}` : `${site.name} | ${site.tagline}`;

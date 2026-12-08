@@ -6,7 +6,7 @@ import { RevealObserver } from "./_components/reveal-observer";
 import { ScrollProgress } from "./_components/scroll-progress";
 import { SiteFooter } from "./_components/site-footer";
 import { SiteHeader } from "./_components/site-header";
-import { pageMetadata } from "./_lib/seo";
+import { pageMetadata, siteIcons } from "./_lib/seo";
 import "./olive.css";
 
 // The shared frame for every Olive 'n Spice page: fonts, header, footer, the
@@ -29,7 +29,10 @@ const sans = Jost({
   display: "swap",
 });
 
-export const metadata: Metadata = pageMetadata({ description: site.description, path: routes.home });
+export const metadata: Metadata = {
+  ...pageMetadata({ description: site.description, path: routes.home }),
+  icons: siteIcons,
+};
 
 export default function OliveLayout({ children }: { children: React.ReactNode }) {
   return (
