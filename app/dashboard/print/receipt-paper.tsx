@@ -46,6 +46,7 @@ export function ReceiptPaper({
 
       <hr className="rule" />
       <div className="meta"><span>Order</span><strong>{r.orderNumber}</strong></div>
+      {r.onlineNumber && <div className="meta"><span>Online</span><strong>{r.onlineNumber}</strong></div>}
       <div className="meta"><span>Date</span><span>{r.placedAt}</span></div>
       <div className="meta"><span>Type</span><span>{r.kindLabel}</span></div>
       {r.table && <div className="meta"><span>Table</span><strong>{r.table}</strong></div>}

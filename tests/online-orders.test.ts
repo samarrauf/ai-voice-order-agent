@@ -317,10 +317,10 @@ describe("protection", () => {
     expect(await rowFor(key)).toHaveLength(1);
   });
 
-  it("5 orders per IP in 10 minutes, the 6th is 429 (and repeats of an old key still answer)", async () => {
+  it("15 orders per IP in 10 minutes (migration 0042), the 16th is 429 (and repeats of an old key still answer)", async () => {
     const ip = newIp();
     const first = await post({}, { ip });
-    for (let i = 0; i < 4; i++) expect((await post({}, { ip })).status).toBe(201);
+    for (let i = 0; i < 14; i++) expect((await post({}, { ip })).status).toBe(201);
     const sixth = await post({}, { ip });
     expect(sixth.status).toBe(429);
     expect(await rowFor(sixth.body.idempotency_key)).toHaveLength(0);

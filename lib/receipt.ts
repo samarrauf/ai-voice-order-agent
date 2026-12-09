@@ -36,6 +36,8 @@ export type ReceiptRestaurant = {
 
 export type ReceiptOrder = {
   order_number: string;
+  /** Website order number (W-0042); printed as one line so counter and kitchen can find the order. */
+  online_order_number?: string | null;
   created_at: string;
   fulfilment_type: "delivery" | "pickup";
   source?: string | null;
@@ -196,6 +198,8 @@ export type ReceiptModel = {
   address: string | null;
   phone: string | null;
   orderNumber: string;
+  /** "W-0042" for a website order, else null. */
+  onlineNumber: string | null;
   placedAt: string;
   kind: OrderKind;
   kindLabel: string;
@@ -266,6 +270,7 @@ export function buildReceipt({ restaurant, order, items, payments }: PrintInput)
     address: address || null,
     phone: clean(restaurant.phone),
     orderNumber: order.order_number,
+    onlineNumber: clean(order.online_order_number),
     placedAt: formatPlacedAt(order.created_at, restaurant.timezone),
     kind,
     kindLabel: KIND_LABEL[kind],
@@ -297,6 +302,7 @@ export type KotLine = { quantity: number; name: string; options: string[]; notes
 
 export type KotModel = {
   orderNumber: string;
+  onlineNumber: string | null;
   kindLabel: string;
   table: string | null;
   placedAt: string;
@@ -317,6 +323,7 @@ export function buildKot({ restaurant, order, items }: PrintInput, additionItemI
   if (ids) items = items.filter((i) => !!i.id && ids.has(i.id));
   return {
     orderNumber: order.order_number,
+    onlineNumber: clean(order.online_order_number),
     kindLabel: KIND_LABEL[kind],
     table: kind === "dine_in" ? clean(order.table_number) : null,
     placedAt: formatPlacedAt(order.created_at, restaurant.timezone),

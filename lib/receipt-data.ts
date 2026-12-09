@@ -8,7 +8,7 @@ import type { PrintInput } from "@/lib/receipt";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const ORDER_SELECT = `order_number, created_at, fulfilment_type, source, table_session_id,
+const ORDER_SELECT = `order_number, online_order_number, created_at, fulfilment_type, source, table_session_id,
   customer_name, customer_phone, delivery_address, delivery_postcode, notes,
   subtotal, discount_type, discount_value, discount_amount, delivery_fee,
   service_charge_amount, tax_amount, rounding_amount, total, payment_status, paid_amount, refunded_amount, status,

@@ -32,6 +32,7 @@ export default async function PrintKotPage({
       <article className={`paper kot ${a4 ? "paper-a4" : "paper-80"}`}>
         {k.addition && <div className="kot-number">ADDITION</div>}
         <div className="kot-number">{k.orderNumber}</div>
+        {k.onlineNumber && <div className="kot-kind">Online: {k.onlineNumber}</div>}
         <div className="kot-kind">{k.kindLabel}</div>
         {k.table && <div className="kot-kind">Table {k.table}</div>}
         <div className="center">{k.placedAt}</div>

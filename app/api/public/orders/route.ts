@@ -19,7 +19,7 @@ import { buildOnlineOrder, checkOrderable, loadRestaurantBySlug } from "@/lib/on
 //   - prices, fees and totals are always worked out on the server (computeBill); the body only names items;
 //   - the order is saved as 'pending_approval' in online_orders. It is NOT a POS order until staff accept it (D2),
 //     so the kitchen, shift totals, reports and tables never see it;
-//   - limits: 5 orders per IP in 10 minutes, 3 pending per phone, a hidden "website" field that only bots fill,
+//   - limits: 15 orders per IP in 10 minutes (0042; one restaurant wifi carries many real customers), 3 pending per phone, a hidden "website" field that only bots fill,
 //     one order per idempotency_key (a double tap returns the same order), a 16 KB body cap.
 // The response holds the order number, an id, the total and a message: no cost, profit or staff detail.
 

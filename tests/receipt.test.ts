@@ -187,3 +187,28 @@ describe("helpers", () => {
     expect(optionNames(null)).toEqual([]);
   });
 });
+
+describe("online (website) order number on paper", () => {
+  it("is carried on the bill and the KOT when the order came from the website", () => {
+    const input = base();
+    input.order.online_order_number = "W-0042";
+    expect(buildReceipt(input).onlineNumber).toBe("W-0042");
+    expect(buildKot(input).onlineNumber).toBe("W-0042");
+  });
+
+  it("is null for orders that are not website orders", () => {
+    const input = base();
+    expect(buildReceipt(input).onlineNumber).toBeNull();
+    expect(buildKot(input).onlineNumber).toBeNull();
+    input.order.online_order_number = "  ";
+    expect(buildReceipt(input).onlineNumber).toBeNull();
+  });
+
+  it("the print pages render it as one line each", async () => {
+    const fs = await import("node:fs");
+    const kot = fs.readFileSync("app/dashboard/print/kot/[orderId]/page.tsx", "utf8");
+    const bill = fs.readFileSync("app/dashboard/print/receipt-paper.tsx", "utf8");
+    expect(kot).toContain("Online: {k.onlineNumber}");
+    expect(bill).toContain("{r.onlineNumber}");
+  });
+});
