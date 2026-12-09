@@ -21,7 +21,7 @@ import { THANKYOU_TEMPLATE_MAX, isAllowedReviewUrl } from "@/lib/whatsapp-link";
 // The biggest delivery fee and minimum order come from the restaurant's currency
 // (lib/money.ts), so a rupee restaurant can save 150 / 1500; GBP is still 100 / 1000.
 
-export const SECTIONS = ["profile", "money", "orders", "theme", "messages", "reports", "shifts", "online"] as const;
+export const SECTIONS = ["profile", "money", "orders", "theme", "messages", "reports", "shifts", "online", "events"] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /** Shown on the Settings page but never changeable from it. */
@@ -38,6 +38,7 @@ export const SETTINGS_COLUMNS = [
   "business_day_start",
   "require_shift",
   "online_ordering_enabled", "online_dine_in_enabled", "online_pickup_enabled", "online_delivery_enabled", "online_min_order",
+  "online_event_enquiries_enabled",
   "theme_primary", "theme_accent", "theme_secondary", "theme_background", "theme_text",
 ] as const;
 export type SettingsColumn = (typeof SETTINGS_COLUMNS)[number];
@@ -176,6 +177,9 @@ export const sectionSchemas = {
   }),
   shifts: z.strictObject({
     require_shift: z.boolean(),
+  }),
+  events: z.strictObject({
+    online_event_enquiries_enabled: z.boolean(),
   }),
   online: onlineSchema(DEFAULT_CURRENCY), // parseSettings uses the restaurant's own currency
 } satisfies Record<SettingsSection, z.ZodType>;

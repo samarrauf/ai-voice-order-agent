@@ -5,10 +5,12 @@ import { Occasions } from "../_components/occasions";
 import { PageHero } from "../_components/page-hero";
 import { PhotoSlot } from "../_components/photo-slot";
 import { pageMetadata } from "../_lib/seo";
+import { getEventFormState } from "../_lib/site-events";
 
 // The Events page: what kinds of events the restaurant hosts, its promise
-// to guests, and an enquiry form (which, for now, does not send anything;
-// see enquiry-form.tsx).
+// to guests, and an enquiry form. The form is live only when the owner switched
+// event enquiries on in POS Settings; otherwise it stays the closed "opening soon"
+// form (see enquiry-form.tsx). The switch is re-read at most every 30 seconds.
 
 const { heading, occasions, promise } = site.content.events;
 
@@ -18,7 +20,8 @@ export const metadata: Metadata = pageMetadata({
   path: routes.events,
 });
 
-export default function EventsPage() {
+export default async function EventsPage() {
+  const { enabled, timeZone } = await getEventFormState(); // fails closed
   return (
     <>
       <PageHero eyebrow="Events" title={heading} intro={promise} />
@@ -55,7 +58,7 @@ export default function EventsPage() {
             </p>
           </div>
           <div className="ons-card" data-reveal>
-            <EnquiryForm />
+            <EnquiryForm enabled={enabled} timeZone={timeZone} />
           </div>
         </div>
       </section>

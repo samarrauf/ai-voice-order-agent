@@ -7,6 +7,7 @@ import { BellRing, Volume2, VolumeX, X } from "lucide-react";
 import { can, type StaffRole } from "@/lib/permissions";
 import { IDLE_POLL_MS, POLL_MS, titleWithCount } from "@/lib/online-inbox";
 import { useOffline } from "./offline/offline-provider";
+import { useEventEnquiriesAlert } from "./event-enquiries-alert";
 
 // D2: "a new website order is waiting", on every dashboard page.
 //   - asks /api/staff/online-orders?view=summary every 12 s (every 60 s when online ordering is off and
@@ -52,9 +53,12 @@ function beep(ctx: AudioContext) {
 
 export function OnlineOrdersAlertProvider({ role, initialCount, children }: { role: StaffRole; initialCount: number; children: ReactNode }) {
   const allowed = can(role, "handle_online_orders");
+  const allowedEvents = can(role, "handle_event_enquiries");
   const pathname = usePathname();
   const onPage = pathname.startsWith(PAGE);
   const online = useOffline()?.online ?? true;
+  // D4b: waiting event enquiries are added to the ONE "(n)" in the tab title.
+  const eventCount = useEventEnquiriesAlert()?.count ?? 0;
   const [count, setCount] = useState(initialCount);
   const [enabled, setEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -153,9 +157,9 @@ export function OnlineOrdersAlertProvider({ role, initialCount, children }: { ro
 
   // "(2) Online Orders": the number in front of whatever title the page has (Next may set it later too).
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed && !allowedEvents) return;
     const apply = () => {
-      const next = titleWithCount(document.title, count);
+      const next = titleWithCount(document.title, count + (allowedEvents ? eventCount : 0));
       if (document.title !== next) document.title = next;
     };
     apply();
@@ -163,7 +167,7 @@ export function OnlineOrdersAlertProvider({ role, initialCount, children }: { ro
     const obs = new MutationObserver(apply);
     if (titleEl) obs.observe(titleEl, { childList: true, characterData: true, subtree: true });
     return () => obs.disconnect();
-  }, [allowed, count, pathname]);
+  }, [allowed, allowedEvents, count, eventCount, pathname]);
 
   const value = useMemo<Ctx>(() => ({ count, report, muted, toggleMute, soundReady }), [count, report, muted, toggleMute, soundReady]);
   return (

@@ -34,6 +34,7 @@ export const CAPABILITIES = {
   clear_unpaid: OWNER_MANAGER, // "Clear anyway": free a table whose bill is still unpaid
   view_reports: OWNER_MANAGER,
   close_shift: OWNER_MANAGER,
+  decide_event_enquiries: OWNER_MANAGER, // D4b: confirm, decline or cancel an event enquiry
 
   // Everyone. apply_discount stays inside the restaurant's max_discount_percent (unchanged).
   take_order: EVERYONE,
@@ -47,6 +48,7 @@ export const CAPABILITIES = {
   update_order_status: EVERYONE, // not cancelling: that is cancel_order
   send_thankyou: EVERYONE, // B4d: WhatsApp thank-you + review button, customer phone on the order
   handle_online_orders: EVERYONE, // D2: website orders inbox (see, accept, reject with a reason)
+  handle_event_enquiries: EVERYONE, // D4b: see event enquiries and mark one "contacted"
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Capability = keyof typeof CAPABILITIES;

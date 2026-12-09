@@ -1801,6 +1801,16 @@ html:has(.ons dialog[open]) { overflow: hidden; }
     box-shadow: 0 0 0 3px rgb(201 162 39 / 0.35);
   }
   textarea.ons-input { min-height: 7.5rem; resize: vertical; }
+  .ons-input[aria-invalid="true"] { border-color: #a63d2f; }
+  .ons-field-error,
+  .ons-form-error { font-size: 0.9rem; color: #8f2f22; }
+  .ons-form-error {
+    padding: 0.7rem 1rem;
+    border: 1px solid #d9a79f;
+    border-radius: 0.85rem;
+    background: #fbeeea;
+  }
+  .ons-btn[disabled] { opacity: 0.65; cursor: not-allowed; }
   /* The message shown after pressing Submit. */
   .ons-notice {
     display: grid;

@@ -1,9 +1,13 @@
 import { Suspense } from "react";
 import { CircleAlert } from "lucide-react";
-import { requireStaffPage } from "@/lib/staff-page";
+import { requireCapabilityPage, requireStaffPage } from "@/lib/staff-page";
+import { loadEnquiries } from "@/lib/event-enquiry-server";
+import { PageHeader } from "@/components/ui";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { Card, EmptyState, Skeleton, SkeletonCard } from "@/components/ui";
 import { BookingsBoard, type BoardBooking, type Range } from "./bookings-board";
+import { BookingsTabs } from "./bookings-tabs";
+import { EventEnquiriesBoard } from "./event-enquiries-board";
 
 // Bookings: table reservations taken by the phone agent. The page reads the day
 // filter from the address (?range=today|tomorrow|week|custom&date=2026-11-20),
@@ -122,10 +126,50 @@ function BookingsSkeleton() {
   );
 }
 
+/** D4b: the "Event enquiries" tab (?tab=events). Table bookings above are untouched. */
+async function EventEnquiries() {
+  const { restaurantId, role } = await requireCapabilityPage("handle_event_enquiries");
+  let list: Awaited<ReturnType<typeof loadEnquiries>> | null = null;
+  try {
+    list = await loadEnquiries(restaurantId);
+  } catch (error) {
+    console.error("dashboard: failed to load event enquiries", error);
+  }
+  if (!list) {
+    return (
+      <div>
+        <BookingsTabs active="events" />
+        <Card>
+          <EmptyState className="min-h-64" icon={<CircleAlert size={20} />} title="Could not load event enquiries" message="Please refresh the page. If it keeps happening, check the internet connection." />
+        </Card>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <PageHeader title="Bookings" subtitle="Event enquiries from the website. New ones beep and show a number on Bookings." />
+      <BookingsTabs active="events" />
+      <EventEnquiriesBoard initial={list} role={role} />
+    </div>
+  );
+}
+
+async function BookingsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const tab = Array.isArray(sp.tab) ? sp.tab[0] : sp.tab;
+  if (tab === "events") return <EventEnquiries />;
+  return (
+    <>
+      <BookingsTabs active="tables" />
+      <Bookings searchParams={searchParams} />
+    </>
+  );
+}
+
 export default function BookingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <Suspense fallback={<BookingsSkeleton />}>
-      <Bookings searchParams={searchParams} />
+      <BookingsContent searchParams={searchParams} />
     </Suspense>
   );
 }

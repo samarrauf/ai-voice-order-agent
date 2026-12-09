@@ -4,16 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { site } from "@/data/sites/olive-n-spice/config";
 import { ContactActions, hasDirectContact } from "./contact-actions";
+import { OpenEnquiryForm } from "./enquiry-form-open";
 
-// The event enquiry form. IMPORTANT: for now it is only the "shell" of a
-// form. Pressing Submit does NOT send or save anything anywhere. It shows
-// a clear message that online enquiries have not started yet and points
-// the guest to phone / WhatsApp (from config.ts) instead.
-//
-// When a real enquiry system is added later, replace the body of
-// `handleSubmit` with the call that sends the form.
+// The event enquiry form (D4b).
+//   - Switch ON (restaurants.online_event_enquiries_enabled): a real form that posts to /api/public/event-enquiries.
+//   - Switch OFF: the old "opening soon" shell below. Pressing Submit sends nothing and points to phone / WhatsApp.
 
-export function EnquiryForm() {
+function ClosedEnquiryForm() {
   const id = useId();
   const [submitted, setSubmitted] = useState(false);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -109,4 +106,8 @@ export function EnquiryForm() {
       )}
     </form>
   );
+}
+
+export function EnquiryForm({ enabled, timeZone }: { enabled: boolean; timeZone: string }) {
+  return enabled ? <OpenEnquiryForm timeZone={timeZone} /> : <ClosedEnquiryForm />;
 }

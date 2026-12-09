@@ -4,6 +4,7 @@ import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { MessagesCard } from "./messages-card";
 import { OnlineOrderingCard } from "./online-card";
+import { EventEnquiriesCard } from "./events-card";
 import type { OpeningHours } from "@/lib/opening-hours";
 import { SettingsForm, type SettingsValues } from "./settings-form";
 
@@ -67,6 +68,7 @@ export default async function SettingsPage() {
           currency: String(values.currency ?? ""),
         }}
       />
+      <EventEnquiriesCard initial={Boolean(values.online_event_enquiries_enabled)} />
       <MessagesCard
         restaurantName={String(values.name ?? "")}
         currency={String(values.currency ?? "")}

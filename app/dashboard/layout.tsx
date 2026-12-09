@@ -40,7 +40,7 @@ const loadBranding = cache(getBranding);
 
 /** Name, time zone and "new orders waiting" for the shell, read in parallel. All of them fail soft. */
 async function shellInfo(staff: { staffId: string; restaurantId: string }) {
-  const [restaurant, account, pending, online] = await Promise.all([
+  const [restaurant, account, pending, online, events] = await Promise.all([
     supabaseAdmin.from("restaurants").select("timezone").eq("id", staff.restaurantId).maybeSingle(),
     supabaseAdmin.from("staff_accounts").select("username").eq("id", staff.staffId).eq("restaurant_id", staff.restaurantId).maybeSingle(),
     supabaseAdmin
@@ -54,12 +54,19 @@ async function shellInfo(staff: { staffId: string; restaurantId: string }) {
       .select("id", { count: "exact", head: true })
       .eq("restaurant_id", staff.restaurantId)
       .eq("status", "pending_approval"),
+    // D4b: event enquiries still New.
+    supabaseAdmin
+      .from("event_enquiries")
+      .select("id", { count: "exact", head: true })
+      .eq("restaurant_id", staff.restaurantId)
+      .eq("status", "new"),
   ]);
   return {
     timeZone: restaurant.data?.timezone || "Europe/London",
     username: account.data?.username || "Staff",
     pendingOrders: pending.count ?? 0,
     onlinePending: online.count ?? 0,
+    eventPending: events.count ?? 0,
   };
 }
 
@@ -124,6 +131,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
             timeZone={info.timeZone}
             pendingOrders={info.pendingOrders}
             onlinePending={info.onlinePending}
+            eventPending={info.eventPending}
             logoutAction={logout}
           >
             {children}

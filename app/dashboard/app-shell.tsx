@@ -15,6 +15,7 @@ import { OfflineBanner } from "./offline/offline-banner";
 import { DialogProvider } from "./confirm-dialog";
 import { NavRail, PhoneNav, useLogoutGuard } from "./nav-menus";
 import { OnlineOrdersAlertProvider, useOnlineOrdersAlert } from "./online-orders-alert";
+import { EventEnquiriesAlertProvider, useEventEnquiriesAlert } from "./event-enquiries-alert";
 
 // The frame around every dashboard page: side rail (tablet/desktop), bottom bar and
 // drawer (phone) from nav-menus.tsx, and the top bar. What the links are comes from lib/nav.ts.
@@ -35,6 +36,8 @@ type ShellProps = {
   pendingOrders: number;
   /** D2: website orders waiting for Accept/Reject (the alert keeps it fresh). */
   onlinePending: number;
+  /** D4b: event enquiries still marked New (the alert keeps it fresh). */
+  eventPending: number;
   logoutAction: () => Promise<void>;
   children: React.ReactNode;
 };
@@ -43,9 +46,11 @@ export function AppShell(props: ShellProps) {
   return (
     <OfflineProvider restaurantId={props.restaurantId} userId={props.userId} role={props.role}>
       <DialogProvider>
-        <OnlineOrdersAlertProvider role={props.role} initialCount={props.onlinePending}>
-          <Shell {...props} />
-        </OnlineOrdersAlertProvider>
+        <EventEnquiriesAlertProvider role={props.role} initialCount={props.eventPending}>
+          <OnlineOrdersAlertProvider role={props.role} initialCount={props.onlinePending}>
+            <Shell {...props} />
+          </OnlineOrdersAlertProvider>
+        </EventEnquiriesAlertProvider>
       </DialogProvider>
     </OfflineProvider>
   );
@@ -56,7 +61,8 @@ function Shell({ restaurantName, logo, role, username, timeZone, pendingOrders, 
   const pathname = usePathname();
   const onPos = pathname.startsWith("/dashboard/pos");
   const onlineCount = useOnlineOrdersAlert()?.count ?? 0;
-  const badges: Record<string, boolean | number> = { orders: pendingOrders > 0, online: onlineCount };
+  const eventCount = useEventEnquiriesAlert()?.count ?? 0;
+  const badges: Record<string, boolean | number> = { orders: pendingOrders > 0, online: onlineCount, bookings: eventCount };
   const menu = { role, pathname, badges, offline, logoutAction };
 
   return (
