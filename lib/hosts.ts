@@ -16,6 +16,9 @@
 export const SITE_HOST = "olive-n-spice.vercel.app";
 export const POS_HOST = "olive-n-spice-pos.vercel.app";
 
+/** The restaurant slug (restaurants.public_slug, migration 0039) of the website on SITE_HOST. */
+export const SITE_SLUG = "olive-n-spice";
+
 /** The website's real folder inside the app. On SITE_HOST the visitor never sees it in the address bar. */
 export const SITE_BASE_PATH = "/olive-n-spice";
 

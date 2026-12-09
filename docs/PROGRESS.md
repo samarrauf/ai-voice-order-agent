@@ -240,3 +240,9 @@ B5 (Reports: dashboard-stats aur lib/profit-data.ts ka wahi hisaab), B10 (har pa
 - Migration 0033 (owner ne run ki; rollback `supabase/rollback/0033_olive_menu_update_rollback.sql`): sirf Olive, 76 items ki PKR qeematein badli, soup sizes Double/Family, pizza sizes M/L/XL, Fish & Chips (Sea Food), Hot Beverages (Matka Chai, Qehwa); 20 items + 5 categories (Murgh Handi, Shahi Mutton, BBQ, Raita, Tandoor, 2 drinks) archive (delete nahi); wings ke 2 placeholder sizes hatay.
 - Website `data/sites/olive-n-spice/menu.ts` naye menu ke mutabiq (Mughlai & BBQ group aur hero slide hata di); `tests/olive-onboarding.test.ts` ab sirf non-archived rows milata hai.
 - Baqi: `menu_costs` purani qeematon ke hisab se hain (owner Menu page se naye cost daale); PDF mein "Service Charges 7%" hai, Settings owner khud check kare.
+
+## D1 (website online order API) ka khulasa
+- Status: migration 0039 owner ne run ki; `POST /api/public/orders` + `GET /api/public/order-options`, `lib/online-order.ts` (pure) + `lib/online-order-server.ts`; tests: online-order.pure (15) + online-orders live (27). Feature har restaurant ke liye default OFF.
+- Faislay: order `orders` mein nahi, alag `online_orders` table mein 'pending_approval' (kitchen/shift/reports/tables ko kabhi nazar nahi aata); accept par D2 `create_order_tx` se asli order banayega (`orders.source='website'` allowed). Number `W-0001` alag series (A- series mein gap nahi); reject/expire par W mein gap theek hai.
+- Faislay: restaurant sirf host (SITE_HOST = Olive) ya `slug` (`restaurants.public_slug`) se; IP sirf salted hash; limits 5/IP/10 min, 3 pending/phone, honeypot `website`, idempotency_key, 16 KB body, CORS sirf site host + same origin. Expiry 60 min: create par aur `expire_online_orders()` (D2 inbox khulte waqt bulao).
+- Baqi masail: switches abhi sirf DB se badalte hain (settings page D2); phone sirf Pakistani format; D2 POS inbox (accept/reject, table session), D3 menu, D4 cart/checkout.
