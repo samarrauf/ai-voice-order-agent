@@ -7,6 +7,8 @@ import { MenuBrowser } from "../_components/menu-browser";
 import { ChefMark, Divider, SpiceMark } from "../_components/ornaments";
 import { PageHero } from "../_components/page-hero";
 import { pageMetadata } from "../_lib/seo";
+import { OrderProvider } from "../_components/order/order-provider";
+import { SITE_SLUG } from "@/lib/hosts";
 import { getSiteMenu } from "../_lib/site-menu";
 
 // The Menu page. The whole menu text is rendered on the server (good for
@@ -52,7 +54,9 @@ export default async function MenuPage() {
       </PageHero>
 
       {groups.length > 0 ? (
-        <MenuBrowser groups={groups} />
+        <OrderProvider slug={SITE_SLUG} liveItemIds={groups.flatMap((g) => g.categories.flatMap((c) => c.items.map((i) => i.id)))}>
+          <MenuBrowser groups={groups} />
+        </OrderProvider>
       ) : (
         <section className="ons-menu-end" role="status">
           <div className="ons-container ons-container-narrow">

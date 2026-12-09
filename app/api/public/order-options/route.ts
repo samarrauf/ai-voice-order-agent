@@ -77,6 +77,16 @@ export async function GET(request: Request) {
           areas: ((areas.data ?? []) as DeliveryAreaRow[]).map((a) => ({ label: a.label, fee: feeFor(a) })),
         }
       : null,
+    // The bill rules (no secrets): the checkout runs the same computeBill as the server to show a summary.
+    bill: {
+      delivery_fee: 0,
+      tax_rate_percent: Number(r.tax_rate_percent),
+      service_charge_percent: Number(r.service_charge_percent),
+      service_charge_applies_to: r.service_charge_applies_to,
+      max_discount_percent: Number(r.max_discount_percent),
+      rounding_step: r.rounding_step === null || r.rounding_step === undefined ? null : Number(r.rounding_step),
+      currency: r.currency ?? null,
+    },
     payment: "Pay at the restaurant (dine-in, pickup) or cash on delivery",
   });
 }

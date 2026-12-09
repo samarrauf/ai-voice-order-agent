@@ -1,0 +1,100 @@
+/* D4: website cart and checkout, in the Olive colours. Mobile first: dialogs are bottom sheets on phones. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .ons-ord-add {
+    display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.5rem; padding: 0 0.9rem;
+    border: 1px solid var(--ons-olive); border-radius: 999px; background: transparent; color: var(--ons-olive-deep);
+    font: 500 0.72rem/1 var(--ons-sans); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer;
+  }
+  .ons-ord-add:hover { background: var(--ons-olive-deep); color: var(--ons-cream); }
+  .ons-ord-add:focus-visible, .ons-ord-bar-btn:focus-visible, .ons-ord-dialog button:focus-visible,
+  .ons-ord-dialog input:focus-visible, .ons-ord-dialog select:focus-visible, .ons-ord-dialog textarea:focus-visible {
+    outline: 2px solid var(--ons-focus); outline-offset: 2px;
+  }
+
+  .ons-ord-live, .ons-ord-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .ons-ord-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 0.75rem var(--ons-gutter) calc(0.75rem + env(safe-area-inset-bottom)); pointer-events: none; }
+  .ons-ord-bar-btn {
+    pointer-events: auto; display: flex; width: 100%; max-width: 32rem; margin: 0 auto; align-items: center; justify-content: space-between; gap: 0.75rem;
+    min-height: 3.4rem; padding: 0 1.25rem; border: 0; border-radius: 999px; background: var(--ons-olive-deep); color: var(--ons-cream);
+    font: 500 0.95rem var(--ons-sans); box-shadow: var(--ons-shadow); cursor: pointer;
+  }
+  .ons-ord-bar-btn span { flex: 1; text-align: left; margin-left: 0.5rem; }
+  .ons-ord-bar-btn strong { color: var(--ons-gold-soft); }
+
+  .ons-ord-dialog {
+    position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 34rem; max-height: 92dvh; padding: 0; overflow: hidden;
+    display: none; flex-direction: column; border: 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--ons-cream); color: var(--ons-ink);
+    font-family: var(--ons-sans);
+  }
+  .ons-ord-dialog[open] { display: flex; }
+  .ons-ord-dialog::backdrop { background: rgb(35 46 25 / 0.55); }
+  @media (min-width: 640px) {
+    .ons-ord-dialog { inset: 0; margin: auto; max-height: 86dvh; border-radius: 1.25rem; }
+  }
+  .ons-ord-small { max-width: 26rem; }
+
+  .ons-ord-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid var(--ons-line); }
+  .ons-ord-head h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; color: var(--ons-olive-deep); }
+  .ons-ord-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: transparent; color: var(--ons-olive-deep); cursor: pointer; }
+  .ons-ord-icon:hover { background: var(--ons-sage-soft); }
+  .ons-ord-body { flex: 1; overflow-y: auto; padding: 1rem 1.25rem; display: grid; gap: 1rem; align-content: start; overscroll-behavior: contain; }
+  .ons-ord-foot { display: grid; gap: 0.6rem; justify-items: center; padding: 0.9rem 1.25rem calc(0.9rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--ons-line); background: var(--ons-cream-deep); }
+  .ons-ord-wide { width: 100%; }
+  .ons-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  .ons-ord-alert { margin: 0; padding: 0.75rem 1rem; border: 1px solid var(--ons-spice); border-radius: 0.75rem; background: #fdecec; color: #7a1f1f; font-size: 0.92rem; }
+  .ons-ord-empty { margin: 0; color: var(--ons-ink-soft); }
+  .ons-ord-sub { margin: 0; color: var(--ons-ink-soft); font-size: 0.9rem; }
+  .ons-ord-bad { margin: 0.2rem 0 0; color: #a32626; font-size: 0.88rem; font-weight: 500; }
+  .ons-ord-price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .ons-ord-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+  .ons-ord-line { display: grid; gap: 0.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--ons-line); }
+  .ons-ord-line[data-bad] { border: 1px solid var(--ons-spice); border-radius: 0.75rem; padding: 0.75rem; background: #fdf3f3; }
+  .ons-ord-line-top, .ons-ord-line-bottom, .ons-ord-sum-line, .ons-ord-total-row, .ons-ord-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+  .ons-ord-line-bottom { align-items: center; }
+  .ons-ord-sum-line small { display: block; color: var(--ons-ink-soft); }
+
+  .ons-ord-stepper { display: inline-flex; align-items: center; border: 1px solid var(--ons-line-strong); border-radius: 999px; }
+  .ons-ord-stepper button { width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: transparent; color: var(--ons-olive-deep); cursor: pointer; display: grid; place-items: center; }
+  .ons-ord-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .ons-ord-stepper output { min-width: 1.75rem; text-align: center; font-weight: 500; }
+  .ons-ord-link { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.75rem; padding: 0 0.5rem; border: 0; background: transparent; color: var(--ons-olive-deep); font: 500 0.9rem var(--ons-sans); text-decoration: underline; cursor: pointer; }
+  .ons-ord-note input, .ons-ord-field input, .ons-ord-field select, .ons-ord-field textarea {
+    width: 100%; min-height: 2.75rem; padding: 0.55rem 0.8rem; border: 1px solid var(--ons-line-strong); border-radius: 0.6rem; background: var(--ons-white); color: var(--ons-ink); font: 1rem var(--ons-sans);
+  }
+
+  .ons-ord-fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 0.25rem; }
+  .ons-ord-fieldset legend { margin-bottom: 0.4rem; font-weight: 500; color: var(--ons-olive-deep); }
+  .ons-ord-choice { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; cursor: pointer; }
+  .ons-ord-choice input { width: 1.2rem; height: 1.2rem; accent-color: var(--ons-olive); }
+  .ons-ord-choice span:nth-of-type(1) { flex: 1; }
+
+  .ons-ord-types { display: grid; gap: 0.75rem; }
+  .ons-ord-type { min-height: 3.5rem; border: 1px solid var(--ons-olive); border-radius: 0.9rem; background: var(--ons-white); color: var(--ons-olive-deep); font: 500 1.05rem var(--ons-sans); cursor: pointer; }
+  .ons-ord-type:hover { background: var(--ons-olive-deep); color: var(--ons-cream); }
+
+  .ons-ord-form { display: grid; gap: 0.9rem; }
+  .ons-ord-field { display: grid; gap: 0.3rem; }
+  .ons-ord-field label { font-weight: 500; font-size: 0.92rem; color: var(--ons-olive-deep); }
+  .ons-ord-field[data-error] input, .ons-ord-field[data-error] select, .ons-ord-field[data-error] textarea { border-color: var(--ons-spice); }
+  .ons-ord-error { margin: 0; color: #a32626; font-size: 0.88rem; }
+  .ons-ord-hint { margin: 0; color: var(--ons-ink-soft); font-size: 0.85rem; }
+  .ons-ord-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+  .ons-ord-totals { margin: 0; display: grid; gap: 0.35rem; padding-top: 0.75rem; border-top: 1px solid var(--ons-line); }
+  .ons-ord-row dt, .ons-ord-row dd { margin: 0; }
+  .ons-ord-row[data-strong] { font-size: 1.15rem; font-weight: 600; color: var(--ons-olive-deep); }
+  .ons-ord-pay { margin: 0; padding: 0.6rem 0.9rem; border-radius: 0.6rem; background: var(--ons-sage-soft); font-weight: 500; }
+  .ons-ord-review { display: grid; gap: 0.9rem; }
+
+  .ons-ord-done { display: grid; gap: 0.9rem; justify-items: center; text-align: center; }
+  .ons-ord-done p { margin: 0; }
+  .ons-ord-number { font: 600 clamp(2.2rem, 10vw, 3rem)/1.1 var(--ons-serif); color: var(--ons-olive-deep); user-select: all; }
+  .ons-ord-copy { min-height: 2.75rem; border: 1px solid var(--ons-olive); }
+
+  @media (prefers-reduced-motion: reduce) { .ons-ord-add, .ons-ord-bar-btn { transition: none; } }
+}

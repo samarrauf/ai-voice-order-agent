@@ -5,7 +5,9 @@ import { Search, X } from "lucide-react";
 import { heroSlides } from "@/data/sites/olive-n-spice/hero";
 import { formatRs, type MenuCategory, type MenuGroup, type MenuItem } from "@/data/sites/olive-n-spice/menu";
 import { FoodArt } from "./food-art";
+import { choiceFor } from "@/lib/web-order";
 import { ChefMark, SpiceMark } from "./ornaments";
+import { AddButton, CartBar } from "./order/order-ui";
 
 // =====================================================================
 // The full menu, with a bar that stays at the top while you scroll:
@@ -232,7 +234,7 @@ export function MenuBrowser({ groups: menu }: { groups: MenuGroup[] }) {
 
                     <ul className="ons-menu-items">
                       {items.map((item) => (
-                        <MenuRow key={item.id} item={item} />
+                        <MenuRow key={item.id} item={item} extras={category.extras} />
                       ))}
                     </ul>
 
@@ -252,11 +254,12 @@ export function MenuBrowser({ groups: menu }: { groups: MenuGroup[] }) {
           );
         })}
       </div>
+      <CartBar />
     </div>
   );
 }
 
-function MenuRow({ item }: { item: MenuItem }) {
+function MenuRow({ item, extras }: { item: MenuItem; extras?: MenuCategory["extras"] }) {
   const many = item.prices.length > 1;
   return (
     <li className="ons-menu-item" data-many={many ? "" : undefined}>
@@ -281,6 +284,8 @@ function MenuRow({ item }: { item: MenuItem }) {
             <span className="ons-price-amount">{formatRs(price.amount)}</span>
           </span>
         ))}
+        {/* Shown only when the restaurant has online ordering switched on (see order-ui.tsx). */}
+        <AddButton choice={choiceFor(item, extras)} />
       </div>
     </li>
   );
