@@ -12,6 +12,7 @@ import { THANKYOU_TEMPLATE_MAX, isAllowedReviewUrl } from "@/lib/whatsapp-link";
 //   theme    - the five dashboard colours
 //   reports  - P4: business_day_start, when the restaurant's "day" starts in Reports
 //   shifts   - B6: require_shift, payments only while a cash-drawer shift is open
+//   online   - D2: website ordering master switch, dine-in/pickup/delivery switches, minimum order
 //   messages - B4d: Google review link + WhatsApp thank-you template (stored in the
 //              private restaurant_messages table, NOT restaurants: see MESSAGE_COLUMNS)
 // Unknown fields are refused (strict), so nobody can slip in `id` or `restaurant_id`.
@@ -20,7 +21,7 @@ import { THANKYOU_TEMPLATE_MAX, isAllowedReviewUrl } from "@/lib/whatsapp-link";
 // The biggest delivery fee and minimum order come from the restaurant's currency
 // (lib/money.ts), so a rupee restaurant can save 150 / 1500; GBP is still 100 / 1000.
 
-export const SECTIONS = ["profile", "money", "orders", "theme", "messages", "reports", "shifts"] as const;
+export const SECTIONS = ["profile", "money", "orders", "theme", "messages", "reports", "shifts", "online"] as const;
 export type SettingsSection = (typeof SECTIONS)[number];
 
 /** Shown on the Settings page but never changeable from it. */
@@ -36,6 +37,7 @@ export const SETTINGS_COLUMNS = [
   "is_accepting_orders",
   "business_day_start",
   "require_shift",
+  "online_ordering_enabled", "online_dine_in_enabled", "online_pickup_enabled", "online_delivery_enabled", "online_min_order",
   "theme_primary", "theme_accent", "theme_secondary", "theme_background", "theme_text",
 ] as const;
 export type SettingsColumn = (typeof SETTINGS_COLUMNS)[number];
@@ -129,6 +131,16 @@ const businessDayStart = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d(:00)?$/, "must be a time like 04:00")
   .transform((v) => `${v.slice(0, 5)}:00`);
 
+/** D2: website ordering switches; the minimum order has the same cap as the money section one. */
+const onlineSchema = (currency: string) =>
+  z.strictObject({
+    online_ordering_enabled: z.boolean(),
+    online_dine_in_enabled: z.boolean(),
+    online_pickup_enabled: z.boolean(),
+    online_delivery_enabled: z.boolean(),
+    online_min_order: amount(maxMinOrderFor(currency)),
+  });
+
 export const sectionSchemas = {
   profile: z.strictObject({
     name: requiredText(80),
@@ -165,6 +177,7 @@ export const sectionSchemas = {
   shifts: z.strictObject({
     require_shift: z.boolean(),
   }),
+  online: onlineSchema(DEFAULT_CURRENCY), // parseSettings uses the restaurant's own currency
 } satisfies Record<SettingsSection, z.ZodType>;
 
 export type ParsedSettings = { section: SettingsSection; values: Record<string, unknown> };
@@ -185,7 +198,8 @@ export function parseSettings(input: unknown, currency: string = DEFAULT_CURRENC
       if (field in body.values) return { ok: false, errors: [`${field}: read-only, it cannot be changed from Settings`] };
     }
   }
-  const schema = section === "money" ? moneySchema(currency) : sectionSchemas[section as SettingsSection];
+  const schema =
+    section === "money" ? moneySchema(currency) : section === "online" ? onlineSchema(currency) : sectionSchemas[section as SettingsSection];
   const parsed = schema.safeParse(body?.values);
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join(".") || "values"}: ${i.message}`) };

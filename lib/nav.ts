@@ -10,6 +10,7 @@ import { can, type Capability, type StaffRole } from "@/lib/permissions";
 export type NavIconName =
   | "home"
   | "orders"
+  | "online"
   | "overview"
   | "bookings"
   | "calls"
@@ -41,6 +42,7 @@ export type NavItem = {
 export const NAV_ITEMS: readonly NavItem[] = [
   { id: "home", label: "Home", icon: "home", href: "/dashboard", exact: true, group: "main" },
   { id: "orders", label: "Orders", icon: "orders", href: "/dashboard/orders", group: "main" },
+  { id: "online", label: "Online Orders", short: "Online", icon: "online", href: "/dashboard/online-orders", capability: "handle_online_orders", group: "main" },
   { id: "reports", label: "Reports", icon: "overview", href: "/dashboard/reports", capability: "view_reports", group: "main" },
   { id: "bookings", label: "Bookings", icon: "bookings", href: "/dashboard/bookings", group: "main" },
   { id: "calls", label: "Conversations", short: "Calls", icon: "calls", href: "/dashboard/conversations", group: "main" },

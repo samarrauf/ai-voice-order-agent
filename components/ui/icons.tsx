@@ -1,5 +1,6 @@
 import {
   Banknote,
+  Globe,
   CalendarDays,
   KeyRound,
   House,
@@ -21,6 +22,7 @@ import type { NavIconName } from "@/lib/nav";
 export const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   home: House,
   orders: ReceiptText,
+  online: Globe,
   overview: LayoutDashboard,
   bookings: CalendarDays,
   calls: MessagesSquare,

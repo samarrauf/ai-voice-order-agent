@@ -26,6 +26,8 @@ export type BoardRefund = { amount: number; method: string; reason: string | nul
 export type BoardOrder = {
   id: string;
   order_number: string;
+  /** D2: the W- number the website customer was given (accepted online order), else null. */
+  online_order_number: string | null;
   status: string;
   source: string;
   table_number: string | null;
@@ -48,7 +50,7 @@ export type BoardOrder = {
   thankyou?: { url: string; clicked: boolean };
 };
 
-const BASE = `id, order_number, status, source, total, payment_status, paid_amount, refunded_amount, cancel_reason,
+const BASE = `id, order_number, online_order_number, status, source, total, payment_status, paid_amount, refunded_amount, cancel_reason,
   created_at, items_added_at, table_sessions ( restaurant_tables ( table_number ) ),
   order_payments ( kind, method, amount, refund_reason, created_at ),
   customer_name, customer_phone, order_events ( event )`;
@@ -56,6 +58,7 @@ const BASE = `id, order_number, status, source, total, payment_status, paid_amou
 type Row = {
   id: string;
   order_number: string;
+  online_order_number: string | null;
   status: string;
   source: string;
   total: number | string;
@@ -118,6 +121,7 @@ export async function loadBoardOrders(restaurantId: string, role: StaffRole, lim
     return {
       id: o.id,
       order_number: o.order_number,
+      online_order_number: o.online_order_number ?? null,
       status: o.status,
       source: o.source,
       table_number: table?.table_number ?? null,

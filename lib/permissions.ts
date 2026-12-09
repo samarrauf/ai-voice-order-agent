@@ -46,6 +46,7 @@ export const CAPABILITIES = {
   seat_table: EVERYONE,
   update_order_status: EVERYONE, // not cancelling: that is cancel_order
   send_thankyou: EVERYONE, // B4d: WhatsApp thank-you + review button, customer phone on the order
+  handle_online_orders: EVERYONE, // D2: website orders inbox (see, accept, reject with a reason)
 } as const satisfies Record<string, readonly StaffRole[]>;
 
 export type Capability = keyof typeof CAPABILITIES;

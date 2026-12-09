@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Armchair, ArrowRight, Ban, Clock, Inbox, Phone, RotateCcw, Store, X } from "lucide-react";
+import { Armchair, ArrowRight, Ban, Clock, Globe, Inbox, Phone, RotateCcw, Store, X } from "lucide-react";
 import { Badge, Button, Card, EmptyState, FilterChips, Notice, PageHeader, StatusBadge, cn } from "@/components/ui";
 import { PaymentStatusBadge } from "@/components/ui/payment-status-badge";
 import { formatMoney } from "@/lib/money";
@@ -39,7 +39,11 @@ const STATUS_LABEL: Record<string, string> = {
 const REFRESH_MS = 15_000;
 
 const sourceLabel = (o: BoardOrder) =>
-  o.source === "phone"
+  o.source === "website"
+    ? o.table_number
+      ? `Website · Table ${o.table_number}`
+      : "Website"
+    : o.source === "phone"
     ? "Phone"
     : o.source === "staff_phone"
       ? "Staff phone"
@@ -61,7 +65,7 @@ const STATUS_EDGE: Record<string, string> = {
 };
 
 // Icon shown next to where the order came from. Anything else is a table order.
-const SOURCE_ICON: Record<string, typeof Phone> = { phone: Phone, staff_phone: Phone, walk_in: Store };
+const SOURCE_ICON: Record<string, typeof Phone> = { phone: Phone, staff_phone: Phone, walk_in: Store, website: Globe };
 
 type Dialog =
   | { kind: "cancel" | "refund"; order: BoardOrder }
@@ -188,6 +192,9 @@ export function OrdersBoard({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-xl font-bold tabular-nums">{o.order_number}</p>
+                    {o.online_order_number && (
+                      <p className="text-xs font-semibold text-ink-muted tabular-nums">Online {o.online_order_number}</p>
+                    )}
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-faint">
                       <Clock size={13} aria-hidden />
                       <span className="tabular-nums">{formatTime(o.created_at)}</span>

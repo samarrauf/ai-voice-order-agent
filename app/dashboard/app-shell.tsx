@@ -14,6 +14,7 @@ import { OfflineProvider, useOffline } from "./offline/offline-provider";
 import { OfflineBanner } from "./offline/offline-banner";
 import { DialogProvider } from "./confirm-dialog";
 import { NavRail, PhoneNav, useLogoutGuard } from "./nav-menus";
+import { OnlineOrdersAlertProvider, useOnlineOrdersAlert } from "./online-orders-alert";
 
 // The frame around every dashboard page: side rail (tablet/desktop), bottom bar and
 // drawer (phone) from nav-menus.tsx, and the top bar. What the links are comes from lib/nav.ts.
@@ -32,6 +33,8 @@ type ShellProps = {
   timeZone: string;
   /** Orders still marked New: shown as a dot on the Orders icon. */
   pendingOrders: number;
+  /** D2: website orders waiting for Accept/Reject (the alert keeps it fresh). */
+  onlinePending: number;
   logoutAction: () => Promise<void>;
   children: React.ReactNode;
 };
@@ -40,7 +43,9 @@ export function AppShell(props: ShellProps) {
   return (
     <OfflineProvider restaurantId={props.restaurantId} userId={props.userId} role={props.role}>
       <DialogProvider>
-        <Shell {...props} />
+        <OnlineOrdersAlertProvider role={props.role} initialCount={props.onlinePending}>
+          <Shell {...props} />
+        </OnlineOrdersAlertProvider>
       </DialogProvider>
     </OfflineProvider>
   );
@@ -50,7 +55,8 @@ function Shell({ restaurantName, logo, role, username, timeZone, pendingOrders, 
   const offline = !(useOffline()?.online ?? true);
   const pathname = usePathname();
   const onPos = pathname.startsWith("/dashboard/pos");
-  const badges: Record<string, boolean> = { orders: pendingOrders > 0 };
+  const onlineCount = useOnlineOrdersAlert()?.count ?? 0;
+  const badges: Record<string, boolean | number> = { orders: pendingOrders > 0, online: onlineCount };
   const menu = { role, pathname, badges, offline, logoutAction };
 
   return (

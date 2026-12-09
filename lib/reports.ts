@@ -427,13 +427,14 @@ export function paymentsByMethod(payments: readonly ReportPayment[]): MethodRow[
 }
 
 /** Known order sources; "whatsapp" is listed ahead of the WhatsApp agent (Phase C). */
-export const ORDER_SOURCES = ["phone", "staff_phone", "walk_in", "table_booking", "whatsapp"] as const;
+export const ORDER_SOURCES = ["phone", "staff_phone", "walk_in", "table_booking", "whatsapp", "website"] as const;
 export const SOURCE_LABELS: Record<string, string> = {
   phone: "Phone (AI agent)",
   staff_phone: "Phone (staff)",
   walk_in: "Walk-in / counter",
   table_booking: "Table booking",
   whatsapp: "WhatsApp",
+  website: "Website (online order)",
 };
 
 export type ShareRow = { key: string; label: string; orders: number; salesPence: number; percent: number };
@@ -452,9 +453,9 @@ function shares(keys: readonly string[], labels: Record<string, string>, orders:
   return list.map((r, i) => ({ ...r, percent: pct[i] }));
 }
 
-/** Orders and sales per source. WhatsApp only shows once it has orders. */
+/** Orders and sales per source. WhatsApp and Website only show once they have orders. */
 export function sourceShares(orders: readonly ReportOrder[], from: Date, to: Date): ShareRow[] {
-  return shares(ORDER_SOURCES, SOURCE_LABELS, countedOrders(orders, from, to), (o) => o.source, (k) => k !== "whatsapp");
+  return shares(ORDER_SOURCES, SOURCE_LABELS, countedOrders(orders, from, to), (o) => o.source, (k) => k !== "whatsapp" && k !== "website");
 }
 
 /** Orders and sales per type: dine-in, takeaway, delivery. */

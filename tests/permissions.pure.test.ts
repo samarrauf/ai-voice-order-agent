@@ -14,6 +14,7 @@ const OWNER_MANAGER: Capability[] = [
 ];
 const EVERYONE: Capability[] = [
   "take_order", "take_payment", "apply_discount", "print_bill", "print_kot", "hold_order", "move_table", "seat_table", "update_order_status", "send_thankyou",
+  "handle_online_orders",
 ];
 
 const expected: Record<StaffRole, Capability[]> = {
@@ -26,7 +27,7 @@ describe("permissions map", () => {
   it("has exactly the three roles and exactly the listed capabilities", () => {
     expect([...STAFF_ROLES]).toEqual(["owner", "manager", "staff"]);
     expect([...ALL_CAPABILITIES].sort()).toEqual([...OWNER_ONLY, ...OWNER_MANAGER, ...EVERYONE].sort());
-    expect(Object.keys(CAPABILITIES)).toHaveLength(24);
+    expect(Object.keys(CAPABILITIES)).toHaveLength(25);
   });
 
   for (const capability of [...OWNER_ONLY, ...OWNER_MANAGER, ...EVERYONE]) {

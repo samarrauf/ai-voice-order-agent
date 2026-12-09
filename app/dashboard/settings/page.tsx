@@ -3,6 +3,8 @@ import { MESSAGE_COLUMNS, SETTINGS_COLUMNS } from "@/lib/settings";
 import { requireCapabilityPage } from "@/lib/staff-page";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { MessagesCard } from "./messages-card";
+import { OnlineOrderingCard } from "./online-card";
+import type { OpeningHours } from "@/lib/opening-hours";
 import { SettingsForm, type SettingsValues } from "./settings-form";
 
 // Capability settings_edit (owner only, lib/permissions.ts). Anyone else is sent
@@ -12,7 +14,7 @@ import { SettingsForm, type SettingsValues } from "./settings-form";
 export default async function SettingsPage() {
   const { restaurantId } = await requireCapabilityPage("settings_edit");
 
-  const [restaurant, audit, messages] = await Promise.all([
+  const [restaurant, audit, messages, extra, areas] = await Promise.all([
     supabaseAdmin.from("restaurants").select(SETTINGS_COLUMNS.join(", ")).eq("id", restaurantId).maybeSingle(),
     supabaseAdmin
       .from("settings_audit")
@@ -22,6 +24,9 @@ export default async function SettingsPage() {
       .limit(10),
     // B4d: private table (RLS on, no policies); no row yet = nothing set.
     supabaseAdmin.from("restaurant_messages").select(MESSAGE_COLUMNS.join(", ")).eq("restaurant_id", restaurantId).maybeSingle(),
+    // D2: only for the Online ordering warnings (read here, never saved from this page).
+    supabaseAdmin.from("restaurants").select("opening_hours, delivery_mode").eq("id", restaurantId).maybeSingle(),
+    supabaseAdmin.from("delivery_areas").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId).eq("is_active", true),
   ]);
 
   if (restaurant.error || !restaurant.data) {
@@ -46,6 +51,22 @@ export default async function SettingsPage() {
         </p>
       )}
       <SettingsForm initial={values} />
+      <OnlineOrderingCard
+        initial={{
+          online_ordering_enabled: Boolean(values.online_ordering_enabled),
+          online_dine_in_enabled: Boolean(values.online_dine_in_enabled),
+          online_pickup_enabled: Boolean(values.online_pickup_enabled),
+          online_delivery_enabled: Boolean(values.online_delivery_enabled),
+          online_min_order: Number(values.online_min_order ?? 0),
+        }}
+        ctx={{
+          openingHours: (extra.data?.opening_hours ?? null) as OpeningHours | null,
+          deliveryMode: (extra.data?.delivery_mode ?? null) as string | null,
+          activeAreas: areas.count ?? 0,
+          deliveryFee: values.delivery_fee === null || values.delivery_fee === undefined || values.delivery_fee === "" ? null : Number(values.delivery_fee),
+          currency: String(values.currency ?? ""),
+        }}
+      />
       <MessagesCard
         restaurantName={String(values.name ?? "")}
         currency={String(values.currency ?? "")}
