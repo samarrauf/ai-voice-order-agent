@@ -36,6 +36,8 @@ export type MenuItem = {
   serving?: string;
   /** Choices the guest makes when ordering, e.g. ["Spicy", "Mild"]. */
   options?: string[];
+  /** Photo from the POS menu (public URL), when the owner added one. */
+  imageUrl?: string;
   /** Internal notes (not shown on the website). */
   notes?: string[];
 };
@@ -341,9 +343,9 @@ export function formatPriceLine(prices: MenuPrice[]): string {
 export type ChefSpecial = { item: MenuItem; category: MenuCategory; group: MenuGroup };
 
 /** Every item marked as a chef's special, with the category and group it belongs to. */
-export function getChefSpecials(): ChefSpecial[] {
+export function getChefSpecials(groups: MenuGroup[] = menu): ChefSpecial[] {
   const specials: ChefSpecial[] = [];
-  for (const group of menu) {
+  for (const group of groups) {
     for (const category of group.categories) {
       for (const item of category.items) {
         if (item.chefSpecial) specials.push({ item, category, group });

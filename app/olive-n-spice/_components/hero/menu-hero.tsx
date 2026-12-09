@@ -1,11 +1,11 @@
 "use client";
 
 import { SiteLink } from "../site-link";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { menuAnchor, routes, site } from "@/data/sites/olive-n-spice/config";
 import { heroSlides } from "@/data/sites/olive-n-spice/hero";
-import { menu } from "@/data/sites/olive-n-spice/menu";
+import type { MenuGroup } from "@/data/sites/olive-n-spice/menu";
 import { FoodArt } from "../food-art";
 import { OliveBranch } from "../ornaments";
 import { GroupPanel } from "./group-panel";
@@ -40,16 +40,26 @@ import { useHeroTrack } from "./use-hero-track";
 // of six cards (done in CSS, see olive.css).
 // =====================================================================
 
-// Join each slide with its menu group once.
-const SLIDES = heroSlides.flatMap((slide) => {
-  const group = menu.find((g) => g.id === slide.groupId);
-  return group ? [{ slide, group }] : [];
-});
-const TOTAL = SLIDES.length;
-/** 0 = light background, 1 = dark background, for each group. */
-const TONES = SLIDES.map(({ slide }) => (slide.tone === "dark" ? 1 : 0));
+type HeroSlideEntry = { slide: (typeof heroSlides)[number]; group: MenuGroup };
 
-export function MenuHero() {
+// Join each slide with its menu group (the groups now come from the POS database, D3).
+function buildSlides(groups: MenuGroup[]): HeroSlideEntry[] {
+  return heroSlides.flatMap((slide) => {
+    const group = groups.find((g) => g.id === slide.groupId);
+    return group ? [{ slide, group }] : [];
+  });
+}
+
+export function MenuHero({ groups }: { groups: MenuGroup[] }) {
+  const slides = useMemo(() => buildSlides(groups), [groups]);
+  if (slides.length === 0) return null;
+  return <HeroView slides={slides} />;
+}
+
+function HeroView({ slides: SLIDES }: { slides: HeroSlideEntry[] }) {
+  const TOTAL = SLIDES.length;
+  /** 0 = light background, 1 = dark background, for each group. */
+  const TONES = useMemo(() => SLIDES.map(({ slide }) => (slide.tone === "dark" ? 1 : 0)), [SLIDES]);
   // The group nearest the middle right now (changes while the strip is still moving).
   const [index, setIndex] = useState(0);
   // The group the strip last came to rest on (what screen readers are told).
@@ -166,7 +176,7 @@ export function MenuHero() {
         </p>
       </div>
 
-      <HeroGrid onExplore={openPanel} />
+      <HeroGrid slides={SLIDES} onExplore={openPanel} />
       <Panel group={panelGroup} open={panel.open} onClose={closePanel} />
     </section>
   );
@@ -180,7 +190,7 @@ export function MenuHero() {
 const Panel = memo(GroupPanel);
 
 /** Reduced motion: a plain grid of the six groups instead of the moving strip. */
-const HeroGrid = memo(function HeroGrid({ onExplore }: { onExplore: (groupId: string) => void }) {
+const HeroGrid = memo(function HeroGrid({ slides: SLIDES, onExplore }: { slides: HeroSlideEntry[]; onExplore: (groupId: string) => void }) {
   return (
     <div className="ons-hero-grid">
       <div className="ons-container">

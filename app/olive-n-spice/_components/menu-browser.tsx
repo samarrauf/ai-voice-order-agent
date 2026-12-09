@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { heroSlides } from "@/data/sites/olive-n-spice/hero";
-import { formatRs, menu, type MenuCategory, type MenuItem } from "@/data/sites/olive-n-spice/menu";
+import { formatRs, type MenuCategory, type MenuGroup, type MenuItem } from "@/data/sites/olive-n-spice/menu";
 import { FoodArt } from "./food-art";
 import { ChefMark, SpiceMark } from "./ornaments";
 
@@ -37,7 +37,7 @@ const GROUP_ART = new Map(heroSlides.map((slide) => [slide.groupId, slide.art[1]
 
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function MenuBrowser() {
+export function MenuBrowser({ groups: menu }: { groups: MenuGroup[] }) {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeId, setActiveId] = useState(menu[0].categories[0].id);
@@ -58,7 +58,7 @@ export function MenuBrowser() {
             .filter((entry) => entry.items.length > 0),
         }))
         .filter((entry) => entry.categories.length > 0),
-    [words],
+    [menu, words],
   );
   const resultCount = visible.reduce((sum, g) => sum + g.categories.reduce((n, c) => n + c.items.length, 0), 0);
 

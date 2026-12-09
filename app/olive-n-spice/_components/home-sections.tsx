@@ -2,7 +2,7 @@ import { SiteLink } from "./site-link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { cityLine, hoursSummary, menuAnchor, routes, site } from "@/data/sites/olive-n-spice/config";
 import type { HeroArt } from "@/data/sites/olive-n-spice/hero";
-import { formatPriceLine, getChefSpecials } from "@/data/sites/olive-n-spice/menu";
+import { formatPriceLine, getChefSpecials, type MenuGroup } from "@/data/sites/olive-n-spice/menu";
 import { ContactActions, hasDirectContact } from "./contact-actions";
 import { FoodArt } from "./food-art";
 import { Occasions } from "./occasions";
@@ -62,8 +62,8 @@ export function AboutSection() {
   );
 }
 
-export function SpecialsSection() {
-  const specials = getChefSpecials();
+export function SpecialsSection({ groups }: { groups: MenuGroup[] }) {
+  const specials = getChefSpecials(groups);
   if (specials.length === 0) return null;
 
   return (

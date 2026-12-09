@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { SiteLink } from "../_components/site-link";
 import { ArrowRight } from "lucide-react";
-import { routes, site } from "@/data/sites/olive-n-spice/config";
+import { phoneHref, routes, site } from "@/data/sites/olive-n-spice/config";
 import { menuFootnote } from "@/data/sites/olive-n-spice/menu";
 import { MenuBrowser } from "../_components/menu-browser";
 import { ChefMark, Divider, SpiceMark } from "../_components/ornaments";
 import { PageHero } from "../_components/page-hero";
 import { pageMetadata } from "../_lib/seo";
+import { getSiteMenu } from "../_lib/site-menu";
 
 // The Menu page. The whole menu text is rendered on the server (good for
 // search engines); tabs and search are added on top in the browser.
@@ -17,7 +18,11 @@ export const metadata: Metadata = pageMetadata({
   path: routes.menu,
 });
 
-export default function MenuPage() {
+export default async function MenuPage() {
+  // The menu comes from the POS database (D3). If it cannot be read (and there is no earlier good copy), show a plain message.
+  const result = await getSiteMenu();
+  const groups = result.ok ? result.groups : [];
+  const tel = phoneHref();
   return (
     <>
       <PageHero
@@ -46,7 +51,22 @@ export default function MenuPage() {
         </ul>
       </PageHero>
 
-      <MenuBrowser />
+      {groups.length > 0 ? (
+        <MenuBrowser groups={groups} />
+      ) : (
+        <section className="ons-menu-end" role="status">
+          <div className="ons-container ons-container-narrow">
+            <p className="ons-menu-footnote">
+              {result.ok ? "Our menu is being updated. Please check back soon." : "We could not load the menu just now. Please try again in a minute."}
+            </p>
+            {tel && (
+              <a href={tel} className="ons-btn ons-btn-olive">
+                Call us
+              </a>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="ons-menu-end">
         <div className="ons-container ons-container-narrow">
