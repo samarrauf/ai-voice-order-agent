@@ -33,6 +33,13 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
 
+## H2 (go-live readiness, test hygiene, handover notes) ka khulasa
+- Status: koi migration nahi, Olive data sirf parha (10 Dec). Lint, type-check, build, poora suite (103 files, 1564 tests) pass.
+- Faislay: bill-split ke 2000-order test par 120s timeout (checks wahi); HANDOVER-NOTES mein section 9 "Online ordering aur Events"; masail sirf report, theek nahi kiye.
+- Theek: PKR, tax 0, max discount 10%, 78 items sab par qeemat, online + events switches sab OFF, test ka kachra 0.
+- Baqi (owner Settings): service charge 7% hai magar "applies to: none" (bill par nahi lagta); business day 12:00 (ummeed 06:00); require_shift OFF; bill footer aur review link khali; sirf ek owner account; photo aur cost 78/78 nahi; delivery areas 0.
+- Poochna: hours abhi 24 ghante likhe hain; tables 1 aur T1111-T1115 (section "Indor") asli hain?. HANDOVER ke section 7 aur 8 10 Dec ki halat par le aaye.
+
 ## H1d (Olive website favicon) ka khulasa
 - Status: koi migration nahi. `app/olive-n-spice/_lib/seo.ts` (`siteIcons`) + `layout.tsx`; lint, type-check, build, poora suite (93 files, 1362 tests) pass; commit ka intezar.
 - Faislay: header logo chaura hai, is liye POS wale `public/brand/pos/olive-{32,180,512}.png`; title nahi badla. `public/favicon.ico` (Create Next App default) ki jagah neutral POS icon.

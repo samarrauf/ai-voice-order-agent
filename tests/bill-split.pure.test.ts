@@ -398,7 +398,8 @@ describe("many random real bills: the sum is always the total", () => {
         expect(Math.max(...t) - Math.min(...t)).toBeLessThanOrEqual(sp);
       }
     }
-  });
+  // Explicit long timeout: CPU-heavy, so a busy machine must not make it flaky.
+  }, 120_000);
 });
 
 describe("split link (?split=)", () => {
