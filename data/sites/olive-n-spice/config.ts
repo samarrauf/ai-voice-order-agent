@@ -11,9 +11,7 @@ import { SITE_ORIGIN } from "@/lib/hosts";
 // made-up phone number, address or opening time here.
 //
 // STILL TO CONFIRM WITH THE CLIENT (search this file for "CONFIRM"):
-//   1. WhatsApp: is number par WhatsApp chalta hai?
-//   2. Opening hours: kya waqai har din "Open 24 hours" hai?
-//   3. Address: lafzi pata (street address) abhi nahi mila.
+//   (H3: phone/WhatsApp, hours, address and delivery note are now confirmed.)
 // =====================================================================
 
 /** A photo for one of the picture frames on the site. Files go in `public/brand/olive-n-spice/`. */
@@ -41,9 +39,9 @@ export const ALL_DAYS: DayName[] = ["Monday", "Tuesday", "Wednesday", "Thursday"
 export type OpeningHoursRow = {
   /** Shown on the page, e.g. "Every day". */
   days: string;
-  /** Shown on the page, e.g. "Open 24 hours" or "12:00 pm to 12:00 am". */
+  /** Shown on the page, e.g. "12:00 PM - 12:00 AM". */
   hours: string;
-  /** The same thing for search engines, in 24-hour time. Open all day = opens "00:00", closes "23:59". */
+  /** The same thing for search engines, in 24-hour time. Closing at midnight = closes "00:00". */
   schema: { dayOfWeek: DayName[]; opens: string; closes: string };
 };
 
@@ -110,6 +108,9 @@ export type SiteConfig = {
   /** Opening hours, one row per line. `null` until we know them. */
   openingHours: OpeningHoursRow[] | null;
 
+  /** One-line delivery promise shown in the footer and on Home. `null` = say nothing. Checkout areas and fees still come from the POS Settings. */
+  deliveryNote: string | null;
+
   social: {
     facebook: { handle: string; url: string } | null;
     instagram: { handle: string; url: string } | null;
@@ -162,17 +163,15 @@ export const site: SiteConfig = {
   },
 
   contact: {
-    phone: { display: "0313 7179700", international: "+923137179700" },
-    // CONFIRM (client se confirm karna): is number par WhatsApp chalta hai?
-    // Agar nahi chalta to is line ko `whatsapp: null,` kar dein; button khud "coming soon" ho jayega.
-    whatsapp: { display: "0313 7179700", international: "+923137179700" },
+    // H3: one number for calls and WhatsApp (the WhatsApp AI agent's number).
+    phone: { display: "0321 5566117", international: "+923215566117" },
+    whatsapp: { display: "0321 5566117", international: "+923215566117" },
     email: null,
   },
 
   location: {
-    // CONFIRM (client se confirm karna): lafzi pata abhi nahi mila, is liye `null`
-    // (site par "To be confirmed" dikhta hai). "Get directions" ka button phir bhi chalta hai.
-    streetAddress: null,
+    // Same text as the Olive row in the POS database (restaurants.address_line).
+    streetAddress: "Lahore Road, beside Golden Palm",
     city: "Sargodha",
     country: "Pakistan",
     countryCode: "PK",
@@ -181,14 +180,16 @@ export const site: SiteConfig = {
     mapLinkUrl: "https://maps.app.goo.gl/DXenHmWjrwygyLz6A",
   },
 
-  // CONFIRM (client se confirm karna): kya restaurant waqai har din 24 ghante khula hai?
+  // H3: every day 12:00 PM to 12:00 AM (closes at midnight, so schema closes = "00:00").
   openingHours: [
     {
       days: "Every day",
-      hours: "Open 24 hours",
-      schema: { dayOfWeek: ALL_DAYS, opens: "00:00", closes: "23:59" },
+      hours: "12:00 PM - 12:00 AM",
+      schema: { dayOfWeek: ALL_DAYS, opens: "12:00", closes: "00:00" },
     },
   ],
+
+  deliveryNote: "Free delivery across Sargodha city",
 
   social: {
     facebook: { handle: "theolivenspice", url: "https://www.facebook.com/theolivenspice/" },
@@ -237,7 +238,7 @@ export function whatsappHref(message?: string): string | null {
   return message ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}` : `https://wa.me/${digits}`;
 }
 
-/** One short line of opening hours for tight spots, e.g. "Open 24 hours". Null when unknown or when there are several rows. */
+/** One short line of opening hours for tight spots, e.g. "12:00 PM - 12:00 AM". Null when unknown or when there are several rows. */
 export const hoursSummary: string | null = site.openingHours?.length === 1 ? site.openingHours[0].hours : null;
 
 /** "Sargodha, Pakistan" */

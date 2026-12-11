@@ -162,20 +162,28 @@ describe("Olive's restaurant row", () => {
     }
   });
 
-  it("is always open (24 hours, every day), checked with lib/opening-hours.ts", async () => {
+  it("has one of the two agreed hours (open all day, or 12:00 to 00:00) on every day, checked with lib/opening-hours.ts", async () => {
     const r = await db.from("restaurants").select("opening_hours, timezone").eq("id", OLIVE).single();
     if (r.error) throw r.error;
     const hours = r.data.opening_hours as OpeningHours;
+    const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+    const first = hours.mon?.[0];
+    const allDay = first?.open === "00:00" && first?.close === "00:00";
+    const noonToMidnight = first?.open === "12:00" && first?.close === "00:00";
+    expect(allDay || noonToMidnight, "Olive hours must be 00:00-00:00 or 12:00-00:00").toBe(true);
+    for (const d of days) expect(hours[d], d).toEqual([first]);
+
     // Every half hour for 8 days, from a Monday 00:00 Karachi time (= Sunday 19:00 UTC).
     const start = Date.parse("2031-03-02T19:00:00Z");
     for (let i = 0; i < 8 * 48 + 1; i++) {
       const at = new Date(start + i * 30 * 60_000);
-      expect(checkOpen(hours, r.data.timezone, at), at.toISOString()).toEqual({ open: true });
+      const minutesLocal = (i * 30) % (24 * 60); // minutes since Karachi midnight
+      const shouldBeOpen = allDay || minutesLocal >= 12 * 60;
+      expect(checkOpen(hours, r.data.timezone, at).open, at.toISOString()).toBe(shouldBeOpen);
     }
-    // 23:59 and 00:00 edges
-    for (const iso of ["2031-03-03T18:59:00Z", "2031-03-03T19:00:00Z", "2031-03-03T19:01:00Z"]) {
-      expect(checkOpen(hours, r.data.timezone, new Date(iso))).toEqual({ open: true });
-    }
+    // 23:59 is always open, 00:00 only when open all day
+    expect(checkOpen(hours, r.data.timezone, new Date("2031-03-03T18:59:00Z")).open).toBe(true);
+    expect(checkOpen(hours, r.data.timezone, new Date("2031-03-03T19:00:00Z")).open).toBe(allDay);
   });
 });
 

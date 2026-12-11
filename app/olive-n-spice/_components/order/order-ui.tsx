@@ -172,6 +172,8 @@ function Stepper({ label, qty, onChange, min = 1 }: { label: string; qty: number
 export function CartBar() {
   const order = useOrder();
   if (!order) return null;
+  // Ordering switched OFF (options loaded and not enabled): the menu is a plain menu, with no cart bar and no cart / checkout dialog in the page at all.
+  if (order.options && !order.options.enabled) return null;
   const visible = order.count > 0 || (order.options?.enabled ?? false);
   return (
     <>
@@ -189,8 +191,8 @@ export function CartBar() {
           </button>
         </div>
       )}
-      <ItemDialog />
-      <CartSheet />
+      {visible && <ItemDialog />}
+      {visible && <CartSheet />}
     </>
   );
 }

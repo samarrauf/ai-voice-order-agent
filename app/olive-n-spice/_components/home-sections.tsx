@@ -167,7 +167,7 @@ export function ReserveSection() {
         </h2>
         <p className="ons-lead" data-reveal style={delay(160)}>
           {hasDirectContact
-            ? "Call or message us to book your table, inside or out in the courtyard."
+            ? `Call or message us to book your table, inside or out in the courtyard.${site.deliveryNote ? ` ${site.deliveryNote}.` : ""}`
             : "Our phone and WhatsApp booking lines will be listed here shortly. Until then, message us on Facebook or Instagram."}
         </p>
         <div data-reveal style={delay(240)}>

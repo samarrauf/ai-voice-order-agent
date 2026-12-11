@@ -71,7 +71,7 @@ Cost order bikte waqt save hoti hai: baad mein cost daalne se purane orders ka p
 - Bina photo: 78. Bina cost: 78. Delivery areas 0, fee 0, minimum 0.
 
 **Owner se poochna:**
-- Opening hours saaton din 00:00 se 00:00 (24 ghante): sahi hai ya 12pm se 12am?
+- Opening hours: tay ho gaya, har din 12pm se 12am. POS Settings mein abhi 00:00 se 00:00 likha hai; Samar ko 12:00 se 00:00 karna hai (website par pehle hi yahi hai).
 - Tables 16: `1`, T1 se T10 (Main Hall), T1111 se T1115 (section "Indor"). Kaun si asli hain?
 - WhatsApp shukriya: apna template nahi, default chalega.
 

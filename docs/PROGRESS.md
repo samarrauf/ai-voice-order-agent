@@ -33,6 +33,11 @@ Har stage ke aakhir mein yeh file update karna lazmi hai (status, faislay, masai
 Phase C (baqi): WhatsApp agent, inbox, customer profiles, kitchen display, auto review, owner summary, Urdu UI.
 Phase D (baqi): QR table ordering, rider management.
 
+## H3 (Olive website: number, hours, delivery) ka khulasa
+- Status: sirf website text/links (`data/sites/olive-n-spice/config.ts` ek jagah): number 0321 5566117 (call + WhatsApp), hours 12:00 PM - 12:00 AM, address "Lahore Road, beside Golden Palm", delivery jumla. Online ordering OFF par cart/checkout ab page mein hota hi nahi (`order-ui.tsx`). Koi migration nahi.
+- Faislay: JSON-LD mein opens 12:00, closes 00:00; POS ka midnight-close logic sahi (test se dikhaya); naya `tests/olive-site-info.pure.test.ts`; `olive-onboarding.test.ts` ab dono hours (24h ya 12-00) mante hain taake DB badalne par na toote.
+- Baqi (Samar POS mein): Olive Settings hours 12:00 se 00:00, delivery area Sargodha City (fee 0, minimum 0); DB ka purana phone/WhatsApp 0313 7179700 (receipt branding wala bhi) badalna; seed/olive-n-spice.sql aur migration 0016 ke comments mein purana number rehne diya.
+
 ## H2 (go-live readiness, test hygiene, handover notes) ka khulasa
 - Status: koi migration nahi, Olive data sirf parha (10 Dec). Lint, type-check, build, poora suite (103 files, 1564 tests) pass.
 - Faislay: bill-split ke 2000-order test par 120s timeout (checks wahi); HANDOVER-NOTES mein section 9 "Online ordering aur Events"; masail sirf report, theek nahi kiye.

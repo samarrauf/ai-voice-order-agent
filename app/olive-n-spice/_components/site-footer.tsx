@@ -69,6 +69,7 @@ export function SiteFooter() {
                   <span className="ons-tbc">Opening hours to be confirmed</span>
                 )}
               </li>
+              {site.deliveryNote && <li>{site.deliveryNote}</li>}
             </ul>
           </div>
 

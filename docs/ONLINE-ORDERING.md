@@ -48,7 +48,7 @@ Chhota guide: yeh kaise kaam karta hai, owner ke switches, staff ka roz ka kaam,
 6. Spam/nakli orders ka shak ho: nakli order Reject karo ("Galat / nakli order"); ek IP se 10 minute mein 15 se zyada order aur ek phone ke 3 se zyada pending order server khud rokta hai.
 
 ## 6. Olive ke liye on karne ki checklist (abhi OFF hai, owner ke "haan" par hi on hoga)
-- [ ] **Opening hours** sahi: owner se confirm karo ke Olive 24 ghante khula hai ya 12pm se 12am. Settings/DB mein wohi hours hon (website band-time par Checkout disable karti hai).
+- [ ] **Opening hours** sahi: Olive har din 12pm se 12am (raat 12 baje band) khula hai (tay ho chuka). Settings/DB mein wohi hours hon (12:00 se 00:00) (website band-time par Checkout disable karti hai).
 - [ ] **Tables ki list** (Tables page) mukammal, aur har table par **number likha hua** (dine-in customer wohi number chunta hai).
 - [ ] **Delivery** on karni ho to: delivery areas, fee aur minimum order Settings mein sahi (Olive ke 0 areas abhi; areas ka UI baqi hai, isliye pehle din delivery band rakho).
 - [ ] **Printer / KOT test**: ek test order Accept karke KOT aur bill print karo; `Online: W-....` line nazar aaye.
