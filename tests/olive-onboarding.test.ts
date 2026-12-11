@@ -149,17 +149,27 @@ describe("Olive's restaurant row", () => {
     for (const k of ["tax_rate_percent", "service_charge_percent", "max_discount_percent"] as const) expect(Number(r.data[k]), k).toBeLessThanOrEqual(100);
   });
 
-  it("a discount above the owner's max_discount_percent is rejected, one at the max is accepted", async () => {
+  it("a discount above the owner's max_discount_percent is rejected, one at the max is accepted (whatever cap the owner chose)", async () => {
     const r = await db.from("restaurants").select(BILL_SETTINGS_SELECT).eq("id", OLIVE).single();
     if (r.error) throw r.error;
-    const settings = r.data as unknown as BillSettingsRow;
-    const max = Number(settings.max_discount_percent);
-    const atMax = computeBill(100000, "takeaway", settings, { type: "percent", value: max, reason: null });
-    expect(atMax.ok).toBe(true);
-    if (max < 100) {
-      const over = computeBill(100000, "takeaway", settings, { type: "percent", value: max + 1, reason: null });
-      expect(over.ok).toBe(false);
-    }
+    const live = r.data as unknown as BillSettingsRow;
+    // Olive's other bill settings are read live, but the cap is forced, so the owner changing it never breaks this test.
+    const withCap = (max: number): BillSettingsRow => ({ ...live, max_discount_percent: max });
+    const percent = (value: number) => ({ type: "percent" as const, value, reason: null });
+
+    // A cap of 10: exactly 10% is accepted, 11% is rejected.
+    expect(computeBill(100000, "takeaway", withCap(10), percent(10)).ok).toBe(true);
+    expect(computeBill(100000, "takeaway", withCap(10), percent(11)).ok).toBe(false);
+
+    // A cap of 0 (no discounts allowed): any real discount is rejected.
+    expect(computeBill(100000, "takeaway", withCap(0), percent(1)).ok).toBe(false);
+    expect(computeBill(100000, "takeaway", withCap(0), percent(0.5)).ok).toBe(false);
+
+    // The cap in the live row (whatever it is today) is a valid number the rules can use.
+    const liveMax = Number(live.max_discount_percent);
+    expect(Number.isFinite(liveMax)).toBe(true);
+    if (liveMax > 0) expect(computeBill(100000, "takeaway", live, percent(liveMax)).ok).toBe(true);
+    if (liveMax < 100) expect(computeBill(100000, "takeaway", live, percent(liveMax + 1)).ok).toBe(false);
   });
 
   it("has one of the two agreed hours (open all day, or 12:00 to 00:00) on every day, checked with lib/opening-hours.ts", async () => {

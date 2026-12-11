@@ -285,3 +285,8 @@ B5 (Reports: dashboard-stats aur lib/profit-data.ts ka wahi hisaab), B10 (har pa
 - Faislay: W- number bill par `Online W-0042` aur KOT par `Online: W-0042` (ek line, layout waisa). Master switch OFF = naya order 403, pending inbox mein rahte aur Accept/Reject hote hain, POS/payment/shift nahi rukte; event enquiries ka alag switch. Reject/Expire ka reports/shift par asar nahi; do web orders ek table par = ek bill, reports mein ek baar.
 - Taqat: 20 ek ke baad aur 5 ek saath = alag W/A- numbers, duplicate nahi; ek IP se 15 order theek, 16va 429; phone par 3 pending ki hadd waisi hi.
 - Baqi masail: event enquiries ki IP hadd abhi 5/10 min; Olive par ordering aur events OFF hain (checklist ONLINE-ORDERING.md mein); asli phone par QR se manual test baqi; customer ko automatic status paigham nahi.
+
+## W1 (WhatsApp webhook, message log, test reply) ka khulasa
+- Status: DONE, commit ka intezar. `/api/whatsapp/webhook` (signature check, 200 hamesha), `lib/whatsapp/*`, migration 0043 (whatsapp_numbers, whatsapp_messages, restaurants.whatsapp_agent_enabled OFF), `docs/WHATSAPP-AGENT.md`.
+- Faislay: maujooda Conversations tab placeholder tha (koi table nahi), is liye naye tables; allowlist ke baahar koi jawab nahi; tests `tests/whatsapp.pure.test.ts` (mock, network-free).
+- Baqi: migration run, Meta console setup, Napoli par flag Samar khud ON karega. W1b: Conversations tab, W2/W3: agent ka dimaagh.
