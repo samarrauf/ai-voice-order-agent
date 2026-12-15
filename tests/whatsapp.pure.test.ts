@@ -7,9 +7,11 @@ const mem = vi.hoisted(() => ({
   numbers: new Map<string, { restaurant_id: string; active: boolean }>(),
   flags: new Map<string, boolean>(),
   rows: [] as MessageRow[],
+  chats: new Map<string, { state: string; reason: string | null; name: string | null; lastInboundAt: string; preview: string; sender: string }>(),
 }));
-vi.mock("@/lib/whatsapp/store", () => {
-  const store: WhatsAppStore = {
+vi.mock("@/lib/whatsapp/store", async () => {
+  const { HANDOFF_FROM, nextState } = await import("@/lib/whatsapp/chat-state");
+  const store = {
     async findNumber(id) { return mem.numbers.get(id) ?? null; },
     async agentEnabled(r) { return mem.flags.get(r) === true; },
     async insertMessage(row) {
@@ -24,11 +26,31 @@ vi.mock("@/lib/whatsapp/store", () => {
         }
       }
     },
-  };
+  } as WhatsAppStore;
+  Object.assign(store, {
+    async touchInbound(c) {
+      const key = `${c.restaurant_id}|${c.contact_phone}`;
+      const old = mem.chats.get(key);
+      const state = nextState((old?.state ?? "leo") as ChatState, "inbound");
+      mem.chats.set(key, { state, reason: state === old?.state ? old.reason : null, name: c.contact_name ?? old?.name ?? null, lastInboundAt: c.at, preview: c.preview, sender: "customer" });
+      return state;
+    },
+    async startHandoff(rid, phone, reason) {
+      const chat = mem.chats.get(`${rid}|${phone}`);
+      if (!chat || !HANDOFF_FROM.includes(chat.state as ChatState)) return false;
+      Object.assign(chat, { state: "human_needed", reason });
+      return true;
+    },
+    async noteOutbound(rid, phone, preview, sender) {
+      const chat = mem.chats.get(`${rid}|${phone}`);
+      if (chat) Object.assign(chat, { preview, sender });
+    },
+  } satisfies Pick<WhatsAppStore, "touchInbound" | "startHandoff" | "noteOutbound">);
   return { supabaseStore: store };
 });
 
 import { GET, POST } from "@/app/api/whatsapp/webhook/route";
+import { HANDOFF_ACK, type ChatState } from "@/lib/whatsapp/chat-state";
 import { sendWhatsAppText } from "@/lib/whatsapp/send";
 
 const SECRET = "app-secret-for-tests";
@@ -52,7 +74,7 @@ beforeEach(() => {
   process.env.WHATSAPP_ACCESS_TOKEN = TOKEN_SECRET;
   process.env.WHATSAPP_TEST_ALLOWLIST = `+${ALLOWED}, 44 7700 900003`;
   delete process.env.WHATSAPP_GRAPH_VERSION;
-  mem.numbers.clear(); mem.flags.clear(); mem.rows.length = 0;
+  mem.numbers.clear(); mem.flags.clear(); mem.rows.length = 0; mem.chats.clear();
   mem.numbers.set(PNID_A, { restaurant_id: RID_A, active: true });
   mem.numbers.set(PNID_B, { restaurant_id: RID_B, active: true });
   mem.flags.set(RID_A, true); mem.flags.set(RID_B, true);
@@ -188,6 +210,84 @@ describe("storage and reply", () => {
     expect(mem.rows[2].body).toBe("Home");
     expect(mem.rows[0].body).toBeNull();
     expect(mem.rows[5].body).toHaveLength(4000);
+  });
+});
+
+describe("W1b: chat row and handoff", () => {
+  const say = (body: string, id: string, from = ALLOWED, pnid = PNID_A) => post(inbound(pnid, from, id, { type: "text", text: { body } }));
+  const chat = (rid = RID_A, from = ALLOWED) => mem.chats.get(`${rid}|${from}`)!;
+  const sentTexts = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).text.body);
+
+  it("every inbound makes or updates one chat per contact, with Meta's profile name and time", async () => {
+    const ts = Math.floor(Date.now() / 1000) - 3600;
+    await post(JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: PNID_A }, contacts: [{ wa_id: ALLOWED, profile: { name: "Ahmed" } }], messages: [{ id: "wamid.c1", from: ALLOWED, timestamp: String(ts), type: "text", text: { body: "hi" } }] } }] }] }));
+    await say("menu?", "wamid.c2");
+    expect(mem.chats.size).toBe(1);
+    expect(chat()).toMatchObject({ state: "leo", name: "Ahmed" });
+    expect(mem.rows.find((r) => r.wa_message_id === "wamid.c1")).toMatchObject({ sender: "customer" });
+    expect(mem.rows.find((r) => r.direction === "out")).toMatchObject({ sender: "leo" });
+  });
+
+  it.each(["insan se baat karni hai", "INSAAN chahiye", "human please", "Staff?", "manager ko bulao", "shikayat hai", "Complaint!", "refunded nahi hua"])(
+    "handoff word: %s",
+    async (text) => {
+      await say(text, "wamid.h1");
+      expect(chat().state).toBe("human_needed");
+      expect(chat().reason).toContain("likha");
+      expect(sentTexts()).toEqual([HANDOFF_ACK]);
+    },
+  );
+
+  it("normal text gets the test reply, not a handoff", async () => {
+    await say("ek pizza chahiye", "wamid.h2");
+    expect(chat().state).toBe("leo");
+    expect(sentTexts()).toEqual(["Leo (test): aap ka paigham mil gaya."]);
+  });
+
+  it("the acknowledgement goes only once, and no test reply follows the handoff", async () => {
+    await say("insan", "wamid.h3");
+    await say("insan!!", "wamid.h4");
+    await say("jaldi karo", "wamid.h5");
+    expect(sentTexts()).toEqual([HANDOFF_ACK]);
+    expect(mem.rows.filter((r) => r.direction === "in")).toHaveLength(3);
+    expect(chat().state).toBe("human_needed");
+  });
+
+  it("while staff are answering (human_active): stored only", async () => {
+    await say("hi", "wamid.h6");
+    chat().state = "human_active";
+    fetchMock.mockClear();
+    await say("manager", "wamid.h7");
+    await say("hello", "wamid.h8");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(chat().state).toBe("human_active");
+  });
+
+  it("a closed chat reopens with Leo", async () => {
+    await say("hi", "wamid.h9");
+    chat().state = "closed";
+    await say("hello again", "wamid.h10");
+    expect(chat().state).toBe("leo");
+  });
+
+  it("outside the allowlist the chat still asks for staff, but nothing is sent", async () => {
+    await say("refund", "wamid.h11", OTHER);
+    expect(chat(RID_A, OTHER).state).toBe("human_needed");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("flag OFF: no chat, no handoff, no ack", async () => {
+    mem.flags.set(RID_A, false);
+    await say("insan", "wamid.h12");
+    expect(mem.chats.size).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("chats stay with their own restaurant", async () => {
+    await say("insan", "wamid.h13", ALLOWED, PNID_A);
+    await say("hi", "wamid.h14", ALLOWED, PNID_B);
+    expect(chat(RID_A).state).toBe("human_needed");
+    expect(chat(RID_B).state).toBe("leo");
   });
 });
 

@@ -48,6 +48,7 @@ export const CAPABILITIES = {
   update_order_status: EVERYONE, // not cancelling: that is cancel_order
   send_thankyou: EVERYONE, // B4d: WhatsApp thank-you + review button, customer phone on the order
   handle_online_orders: EVERYONE, // D2: website orders inbox (see, accept, reject with a reason)
+  handle_conversations: EVERYONE, // W1b: WhatsApp chats in the Conversations tab (read, reply, hand back, close)
   handle_event_enquiries: EVERYONE, // D4b: see event enquiries and mark one "contacted"
 } as const satisfies Record<string, readonly StaffRole[]>;
 

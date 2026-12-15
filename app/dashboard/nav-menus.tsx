@@ -63,7 +63,7 @@ function offlineLink(offline: boolean) {
   };
 }
 
-function NavDot({ show, className }: { show: boolean | number | undefined; className?: string }) {
+function NavDot({ show, className, danger }: { show: boolean | number | undefined; className?: string; danger?: boolean }) {
   if (!show) return null;
   // D2: a number (online orders waiting) shows as a small count; true shows the dot.
   if (typeof show === "number") {
@@ -72,6 +72,7 @@ function NavDot({ show, className }: { show: boolean | number | undefined; class
         aria-label={`${show} waiting`}
         className={cn(
           "absolute right-0.5 top-0.5 grid min-w-5 place-items-center rounded-full border-2 border-canvas bg-highlight px-1 text-[0.65rem] font-bold leading-4 text-on-highlight tabular-nums",
+          danger && "bg-danger text-black",
           className,
         )}
       >
@@ -135,7 +136,7 @@ export function NavRail({ role, pathname, badges, offline, logoutAction }: MenuP
         >
           <Icon size={20} aria-hidden className="shrink-0" />
           <span className="hidden truncate min-[68.75rem]:inline">{item.label}</span>
-          <NavDot show={active ? false : badges[item.id]} className="min-[68.75rem]:right-3 min-[68.75rem]:top-1/2 min-[68.75rem]:-translate-y-1/2" />
+          <NavDot show={active ? false : badges[item.id]} danger={item.id === "calls"} className="min-[68.75rem]:right-3 min-[68.75rem]:top-1/2 min-[68.75rem]:-translate-y-1/2" />
         </Link>
       </li>
     );
@@ -208,7 +209,7 @@ export function PhoneNav(props: MenuProps) {
                 >
                   <span className={cn(pill, active && "bg-brand text-on-brand")}>
                     <Icon size={18} aria-hidden />
-                    <NavDot show={active ? false : badges[item.id]} />
+                    <NavDot show={active ? false : badges[item.id]} danger={item.id === "calls"} />
                   </span>
                   {item.short ?? item.label}
                 </Link>
@@ -226,6 +227,7 @@ export function PhoneNav(props: MenuProps) {
             >
               <span className={cn(pill, elsewhere && "bg-brand text-on-brand")}>
                 <Ellipsis size={18} aria-hidden />
+                {!items.some((item) => item.id === "calls") && <NavDot show={badges.calls} danger />}
               </span>
               More
             </button>
@@ -288,7 +290,7 @@ function NavDrawer({ role, pathname, badges, offline, logoutAction, onClose }: M
         >
           <Icon size={20} aria-hidden className="shrink-0" />
           <span className="truncate">{item.label}</span>
-          <NavDot show={active ? false : badges[item.id]} className="right-4 top-1/2 -translate-y-1/2" />
+          <NavDot show={active ? false : badges[item.id]} danger={item.id === "calls"} className="right-4 top-1/2 -translate-y-1/2" />
         </Link>
       </li>
     );

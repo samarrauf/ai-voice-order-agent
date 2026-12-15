@@ -8,6 +8,7 @@ import { can, type StaffRole } from "@/lib/permissions";
 import { IDLE_POLL_MS, POLL_MS, titleWithCount } from "@/lib/online-inbox";
 import { useOffline } from "./offline/offline-provider";
 import { useEventEnquiriesAlert } from "./event-enquiries-alert";
+import { useWhatsAppAlert } from "./whatsapp-alert";
 
 // D2: "a new website order is waiting", on every dashboard page.
 //   - asks /api/staff/online-orders?view=summary every 12 s (every 60 s when online ordering is off and
@@ -59,6 +60,8 @@ export function OnlineOrdersAlertProvider({ role, initialCount, children }: { ro
   const online = useOffline()?.online ?? true;
   // D4b: waiting event enquiries are added to the ONE "(n)" in the tab title.
   const eventCount = useEventEnquiriesAlert()?.count ?? 0;
+  // W1b: chats waiting for a person join the same "(n)".
+  const chatCount = useWhatsAppAlert()?.count ?? 0;
   const [count, setCount] = useState(initialCount);
   const [enabled, setEnabled] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -159,7 +162,7 @@ export function OnlineOrdersAlertProvider({ role, initialCount, children }: { ro
   useEffect(() => {
     if (!allowed && !allowedEvents) return;
     const apply = () => {
-      const next = titleWithCount(document.title, count + (allowedEvents ? eventCount : 0));
+      const next = titleWithCount(document.title, count + chatCount + (allowedEvents ? eventCount : 0));
       if (document.title !== next) document.title = next;
     };
     apply();
@@ -167,7 +170,7 @@ export function OnlineOrdersAlertProvider({ role, initialCount, children }: { ro
     const obs = new MutationObserver(apply);
     if (titleEl) obs.observe(titleEl, { childList: true, characterData: true, subtree: true });
     return () => obs.disconnect();
-  }, [allowed, allowedEvents, count, eventCount, pathname]);
+  }, [allowed, allowedEvents, count, chatCount, eventCount, pathname]);
 
   const value = useMemo<Ctx>(() => ({ count, report, muted, toggleMute, soundReady }), [count, report, muted, toggleMute, soundReady]);
   return (

@@ -16,6 +16,7 @@ import { DialogProvider } from "./confirm-dialog";
 import { NavRail, PhoneNav, useLogoutGuard } from "./nav-menus";
 import { OnlineOrdersAlertProvider, useOnlineOrdersAlert } from "./online-orders-alert";
 import { EventEnquiriesAlertProvider, useEventEnquiriesAlert } from "./event-enquiries-alert";
+import { WhatsAppAlertProvider, WhatsAppBanner, useWhatsAppAlert } from "./whatsapp-alert";
 
 // The frame around every dashboard page: side rail (tablet/desktop), bottom bar and
 // drawer (phone) from nav-menus.tsx, and the top bar. What the links are comes from lib/nav.ts.
@@ -47,9 +48,11 @@ export function AppShell(props: ShellProps) {
     <OfflineProvider restaurantId={props.restaurantId} userId={props.userId} role={props.role}>
       <DialogProvider>
         <EventEnquiriesAlertProvider role={props.role} initialCount={props.eventPending}>
-          <OnlineOrdersAlertProvider role={props.role} initialCount={props.onlinePending}>
-            <Shell {...props} />
-          </OnlineOrdersAlertProvider>
+          <WhatsAppAlertProvider role={props.role}>
+            <OnlineOrdersAlertProvider role={props.role} initialCount={props.onlinePending}>
+              <Shell {...props} />
+            </OnlineOrdersAlertProvider>
+          </WhatsAppAlertProvider>
         </EventEnquiriesAlertProvider>
       </DialogProvider>
     </OfflineProvider>
@@ -62,7 +65,7 @@ function Shell({ restaurantName, logo, role, username, timeZone, pendingOrders, 
   const onPos = pathname.startsWith("/dashboard/pos");
   const onlineCount = useOnlineOrdersAlert()?.count ?? 0;
   const eventCount = useEventEnquiriesAlert()?.count ?? 0;
-  const badges: Record<string, boolean | number> = { orders: pendingOrders > 0, online: onlineCount, bookings: eventCount };
+  const badges: Record<string, boolean | number> = { orders: pendingOrders > 0, online: onlineCount, bookings: eventCount, calls: useWhatsAppAlert()?.count ?? 0 };
   const menu = { role, pathname, badges, offline, logoutAction };
 
   return (
@@ -102,6 +105,7 @@ function Shell({ restaurantName, logo, role, username, timeZone, pendingOrders, 
               <AvatarMenu username={username} role={role} logoutAction={logoutAction} />
             </div>
           </div>
+          <WhatsAppBanner />
         </header>
         <OfflineBanner />
 

@@ -1,27 +1,18 @@
-import { requireStaffPage } from "@/lib/staff-page";
-import { Badge, PageHeader } from "@/components/ui";
-import { ConversationsView, type Conversation } from "./conversations-view";
+import { requireCapabilityPage } from "@/lib/staff-page";
+import { supabaseAdmin } from "@/lib/supabase/server";
+import { PageHeader } from "@/components/ui";
+import { ConversationsView } from "./conversations-view";
 
-// Conversations: chats the voice agent had with customers (phone and WhatsApp).
-// Layout only for now; real conversations are wired in during a later phase.
-
-// Replace this with the real data (a database query) later.
-const conversations: Conversation[] = [];
+// Conversations: WhatsApp chats (W1b). The chats themselves are loaded by the view from
+// /api/staff/whatsapp, which takes the restaurant from the login session.
 
 export default async function ConversationsPage() {
-  // Placeholder page today; the guard is here so data added later is never served to a logged-out visitor.
-  await requireStaffPage();
+  const staff = await requireCapabilityPage("handle_conversations");
+  const { data } = await supabaseAdmin.from("restaurants").select("timezone").eq("id", staff.restaurantId).maybeSingle();
   return (
     <div className="anim-rise">
-      <PageHeader
-        title="Conversations"
-        subtitle={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            What customers asked and how the agent answered. <Badge>Coming soon</Badge>
-          </span>
-        }
-      />
-      <ConversationsView conversations={conversations} />
+      <PageHeader title="Conversations" subtitle="WhatsApp chats: jab customer ko insan chahiye, jawab yahin se dein." />
+      <ConversationsView timeZone={data?.timezone || "Europe/London"} />
     </div>
   );
 }

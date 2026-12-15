@@ -45,7 +45,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: "online", label: "Online Orders", short: "Online", icon: "online", href: "/dashboard/online-orders", capability: "handle_online_orders", group: "main" },
   { id: "reports", label: "Reports", icon: "overview", href: "/dashboard/reports", capability: "view_reports", group: "main" },
   { id: "bookings", label: "Bookings", icon: "bookings", href: "/dashboard/bookings", group: "main" },
-  { id: "calls", label: "Conversations", short: "Calls", icon: "calls", href: "/dashboard/conversations", group: "main" },
+  { id: "calls", label: "Conversations", short: "Calls", icon: "calls", href: "/dashboard/conversations", capability: "handle_conversations", group: "main" },
   { id: "customers", label: "Customers", icon: "customers", href: "/dashboard/customers", group: "main" },
   { id: "tables", label: "Tables", icon: "tables", href: "/dashboard/tables", group: "main" },
   { id: "shifts", label: "Shifts", icon: "shifts", href: "/dashboard/shifts", capability: "take_payment", group: "main" },

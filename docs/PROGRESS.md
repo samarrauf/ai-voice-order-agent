@@ -290,3 +290,10 @@ B5 (Reports: dashboard-stats aur lib/profit-data.ts ka wahi hisaab), B10 (har pa
 - Status: DONE, commit ka intezar. `/api/whatsapp/webhook` (signature check, 200 hamesha), `lib/whatsapp/*`, migration 0043 (whatsapp_numbers, whatsapp_messages, restaurants.whatsapp_agent_enabled OFF), `docs/WHATSAPP-AGENT.md`.
 - Faislay: maujooda Conversations tab placeholder tha (koi table nahi), is liye naye tables; allowlist ke baahar koi jawab nahi; tests `tests/whatsapp.pure.test.ts` (mock, network-free).
 - Baqi: migration run, Meta console setup, Napoli par flag Samar khud ON karega. W1b: Conversations tab, W2/W3: agent ka dimaagh.
+
+## W1b (WhatsApp chats in POS, handoff alert, staff reply) ka khulasa
+- Status: code aur mock tests done, commit ka intezar. Migration 0044 owner ko deploy se PEHLE chalani hai. Detail: `docs/WHATSAPP-AGENT.md`.
+- Faislay: alag `whatsapp_chats` table; RLS ON bina policy (staff login Supabase Auth nahi, is liye filter server par); routes `/api/staff/whatsapp*`; closed chat naye paigham par leo.
+- Customers tab `?phone=` se ek customer ke orders dikhata hai (baqi tab abhi placeholder).
+- Baqi: nayi Supabase queries asli DB par nahi chali (migration ke baad Napoli par haath se test); UI login ke saath asli data par nahi dekha.
+- Agla: W2/W3 (Leo ka dimaagh).

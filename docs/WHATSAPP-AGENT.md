@@ -6,7 +6,16 @@
 - Paigham `whatsapp_messages` mein (direction in/out, wa_message_id unique = duplicate dobara nahi). Status updates (sent/delivered/read/failed) purani "out" row badalte hain.
 - Chain: phone_number_id -> `whatsapp_numbers` (active) -> restaurant ka `whatsapp_agent_enabled` (default OFF). Flag OFF = kuch store ya send nahi.
 - Jawab: sirf `WHATSAPP_TEST_ALLOWLIST` ke numbers ko, ek fixed test text. Koi AI, order ya menu nahi (W2/W3).
-- Migration `0043_whatsapp_agent.sql` (rollback `supabase/rollback/0043_whatsapp_agent_rollback.sql`). Conversations tab abhi placeholder hai; W1b mein `whatsapp_messages` ko contact_phone se group karke dikhana hai (server side, staff session).
+- Migration `0043_whatsapp_agent.sql` (rollback `supabase/rollback/0043_whatsapp_agent_rollback.sql`). 
+
+## W1b: POS mein chats, insan ka alert, staff ka jawab
+- Migration `0044_whatsapp_chats.sql` (deploy se PEHLE chalao; rollback `supabase/rollback/0044_whatsapp_chats_rollback.sql`). Table `whatsapp_chats` = har number ki ek chat.
+- States: `leo` (test jawab jata hai) -> `human_needed` (laal) -> `human_active` (staff ne jawab diya, peela) -> `closed`. "Leo ko wapas do" = `leo`. Band chat par customer dobara likhe to `leo`.
+- Handoff: paigham mein insan/insaan/human/staff/manager/shikayat/complaint/refund. Customer ko EK dafa jata hai: "Staff ko bata diya hai, kuch der mein aap ko jawab milega." (flag ON aur allowlist wala number). `human_needed`/`human_active` mein test jawab band. W3 ke liye `markHandoff` (`lib/whatsapp/handoff.ts`).
+- Alert: har dashboard page har 5s dekhta hai; Conversations par laal ginti, upar banner, aur awaaz jo chat khulne tak dohrati hai. 5 minute ke baad laal.
+- Staff ko shift ke shuru mein POS khula rakhna aur ek dafa **"Awaaz chalu karo"** dabana zaroori hai (browser bina tap awaaz nahi bajata; page reload par dobara). POS band ho to koi alert nahi (SMS/call abhi nahi).
+- 24 ghante ka qaida: customer ke aakhri paigham se 24 ghante tak hi staff free jawab bhej sakta hai; baad mein box band (templates abhi nahi). Staff jawab par allowlist lagu nahi, sirf flag + 24h; 1000 harf, 20 paigham/minute.
+- Routes: `/api/staff/whatsapp` (GET), `/reply`, `/chat`; restaurant sirf login se (capability `handle_conversations`, sab roles).
 
 ## Env variables (sirf naam; values Vercel mein)
 WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_ACCESS_TOKEN, WHATSAPP_GRAPH_VERSION (khali = code ka default v23.0; Meta ke console mein maujooda version dekh kar rakho), WHATSAPP_TEST_ALLOWLIST (comma se alag, digits, bina +).
