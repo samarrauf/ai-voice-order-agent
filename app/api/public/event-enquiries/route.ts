@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
-import { MAX_BODY_BYTES, checkOrigin, clientIp, hashIp, normalizeOnlinePhone, slugForRequest } from "@/lib/online-order";
-import { checkEventDate, eventEnquirySchema, publicEventMessage } from "@/lib/event-enquiry";
-import { loadSiteRestaurant } from "@/lib/event-enquiry-server";
+import { MAX_BODY_BYTES, checkOrigin, clientIp, hashIp, slugForRequest } from "@/lib/online-order";
+import { eventEnquirySchema, publicEventMessage } from "@/lib/event-enquiry";
+import { createEventEnquiry, loadSiteRestaurant } from "@/lib/event-enquiry-server";
 
 // PUBLIC: an event enquiry from the website's Events page (D4b). No login, so everything is checked here:
 //   - the restaurant comes from the HOST (olive-n-spice.vercel.app) or a slug, never from a restaurant_id in the body;
@@ -77,41 +76,14 @@ export async function POST(request: Request) {
   const restaurant = loaded.restaurant;
   if (!restaurant.enabled) return fail("event enquiries are not available online", 403);
 
-  const phone = normalizeOnlinePhone(body.phone);
-  if (!phone) return fail("invalid enquiry: phone must be a Pakistani mobile number (03xx... or +92...)", 400);
-  const dateError = checkEventDate(body.event_date, restaurant.timezone);
-  if (dateError) return fail(`invalid enquiry: event_date ${dateError}`, 400);
-
   const ipHash = hashIp(clientIp(request.headers), process.env.SESSION_SECRET ?? "");
-  const { data, error } = await supabaseAdmin.rpc("create_event_enquiry_tx", {
-    p_enquiry: {
-      restaurant_id: restaurant.id,
-      name: body.name,
-      phone,
-      event_type: body.event_type,
-      event_date: body.event_date,
-      event_time: body.event_time,
-      guests: body.guests,
-      message: body.message,
-      idempotency_key: body.idempotency_key,
-      ip_hash: ipHash,
-    },
-  });
-  if (error || !data) {
-    console.error("event-enquiry: create_event_enquiry_tx failed", error);
-    return fail("something went wrong, please try again", 500);
-  }
-  const result = data as { ok: boolean; error?: string; duplicate?: boolean; enquiry?: { reference: string } };
-  if (!result.ok || !result.enquiry) {
-    if (result.error === "rate_limited") return fail("too many enquiries, please wait a few minutes", 429);
-    if (result.error === "too_many_for_phone") return fail("you have already sent several enquiries today", 429);
-    return fail("something went wrong, please try again", 500);
-  }
+  const saved = await createEventEnquiry(restaurant, body, { ipHash, source: "website" });
+  if (!saved.ok) return fail(saved.error, saved.status);
 
-  const reference = result.enquiry.reference;
+  const reference = saved.reference;
   return respond(
-    { success: true, reference, duplicate: result.duplicate === true, message: publicEventMessage(reference) },
-    result.duplicate ? 200 : 201,
+    { success: true, reference, duplicate: saved.duplicate, message: publicEventMessage(reference) },
+    saved.duplicate ? 200 : 201,
     allow,
   );
 }

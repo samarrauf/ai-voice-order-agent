@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { supabaseAdmin } from "@/lib/supabase/server";
 import { formatMoney } from "@/lib/money";
 import {
   MAX_BODY_BYTES,
@@ -7,11 +6,10 @@ import {
   checkOrigin,
   clientIp,
   hashIp,
-  normalizeOnlinePhone,
   onlineOrderSchema,
   slugForRequest,
 } from "@/lib/online-order";
-import { buildOnlineOrder, checkOrderable, loadRestaurantBySlug } from "@/lib/online-order-server";
+import { loadRestaurantBySlug, submitOnlineOrder } from "@/lib/online-order-server";
 
 // PUBLIC: a customer's order from the restaurant website (D1). No login, so everything is checked here:
 //   - the restaurant comes from the HOST (olive-n-spice.vercel.app) or a slug, never from a restaurant_id in the body;
@@ -86,29 +84,12 @@ export async function POST(request: Request) {
   if (!loaded.ok) return fail(loaded.error, loaded.status);
   const restaurant = loaded.restaurant;
 
-  const blocked = checkOrderable(restaurant, body.order_type);
-  if (blocked) return fail(blocked.error, blocked.status);
-
-  const phone = normalizeOnlinePhone(body.customer_phone);
-  if (!phone) return fail("invalid order: customer_phone must be a Pakistani mobile number (03xx... or +92...)", 400);
-
+  // One shared path with the WhatsApp agent: switches + hours, phone, server-side prices, one transaction.
   const ipHash = hashIp(clientIp(request.headers), process.env.SESSION_SECRET ?? "");
-  const built = await buildOnlineOrder(restaurant, body, phone, ipHash);
-  if (!built.ok) return fail(built.error, built.status);
+  const submitted = await submitOnlineOrder(restaurant, body, { ipHash, channel: "website" });
+  if (!submitted.ok) return fail(submitted.error, submitted.status);
 
-  const { data, error } = await supabaseAdmin.rpc("create_online_order_tx", { p_order: built.pOrder });
-  if (error || !data) {
-    console.error("online-order: create_online_order_tx failed", error);
-    return fail("something went wrong, please try again", 500);
-  }
-  const result = data as { ok: boolean; error?: string; duplicate?: boolean; order?: { id: string; order_number: string; total: number | string; order_type: string } };
-  if (!result.ok || !result.order) {
-    if (result.error === "rate_limited") return fail("too many orders, please wait a few minutes", 429);
-    if (result.error === "too_many_pending") return fail("you already have orders waiting for the restaurant", 429);
-    return fail("something went wrong, please try again", 500);
-  }
-
-  const order = result.order;
+  const order = submitted.order;
   return respond(
     {
       success: true,
@@ -117,10 +98,10 @@ export async function POST(request: Request) {
       order_type: order.order_type,
       total: Number(order.total),
       total_text: formatMoney(Number(order.total), (restaurant.currency as string | null) ?? undefined),
-      duplicate: result.duplicate === true,
+      duplicate: submitted.duplicate,
       message: PUBLIC_ORDER_MESSAGE,
     },
-    result.duplicate ? 200 : 201,
+    submitted.duplicate ? 200 : 201,
     allow,
   );
 }

@@ -297,3 +297,11 @@ B5 (Reports: dashboard-stats aur lib/profit-data.ts ka wahi hisaab), B10 (har pa
 - Customers tab `?phone=` se ek customer ke orders dikhata hai (baqi tab abhi placeholder).
 - Baqi: nayi Supabase queries asli DB par nahi chali (migration ke baad Napoli par haath se test); UI login ke saath asli data par nahi dekha.
 - Agla: W2/W3 (Leo ka dimaagh).
+
+## W2 (WhatsApp agent tools) ka khulasa
+- Status: DONE, push ho gaya. Migration 0045 owner ko chalani hai (WhatsApp auzaar istemal hone se pehle). 7 auzaar (menu, info, history, order request, event enquiry, order status, handoff): `lib/whatsapp/agent-tools.ts`, `agent-rules.ts`, `agent-store.ts`, `tool-schema.ts`; detail `docs/WHATSAPP-AGENT.md`.
+- Faislay: website aur WhatsApp ek shared `submitOnlineOrder` (+ `createEventEnquiry`); order sirf `online_orders` request (channel whatsapp), asli order staff ke Accept par. Restaurant/phone sirf webhook context se. Hadein: 20/item, 40 items, total 50,000, 10 request/ghanta, 30 call/minute.
+- Tests: `tests/whatsapp-tools.pure.test.ts` (40, in-memory fake DB). Webhook abhi auzaar nahi bulata (W3).
+- Baqi: 30 call/minute ki hadd server instance ki memory mein hai; asli DB par 0045 ke baad Napoli par haath se ek order request test; Olive par delivery areas 0 hain (delivery refuse hogi).
+- Machine note: `npm run type-check` Node 26 ke V8 bug se crash hota hai; `node --no-turbofan node_modules/typescript/bin/tsc --noEmit` chalta hai.
+

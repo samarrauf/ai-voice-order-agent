@@ -1,6 +1,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import { todayIn, type EnquiryAction, type EnquiryStatus } from "@/lib/event-enquiry";
+import { checkEventDate, todayIn, type EnquiryAction, type EnquiryStatus } from "@/lib/event-enquiry";
+import { normalizeOnlinePhone } from "@/lib/online-order";
 
 // D4b server half. The restaurant is ALWAYS the login session's (staff side) or the host/slug's (website side).
 // Status changes are one database function (migration 0041): row lock + transition check + audit row.
@@ -148,4 +149,60 @@ export async function changeEnquiry(
     return { status: known.status, body: { success: false, error: known.error } };
   }
   return { status: 200, body: { success: true, status: result.status, reference: result.reference } };
+}
+
+export type NewEnquiry = {
+  name: string;
+  phone: string;
+  event_type: string;
+  event_date: string;
+  event_time: string | null;
+  guests: number;
+  message: string | null;
+  idempotency_key: string;
+};
+export type EnquiryResult =
+  | { ok: true; duplicate: boolean; reference: string }
+  | { ok: false; status: number; error: string; code?: string };
+
+/**
+ * The ONE way an event enquiry is saved, for the website form (D4b) and for WhatsApp (W2): phone rule, date rule
+ * (restaurant time zone), then the database function (idempotency + limits). The "enabled" switch is the job of the caller.
+ */
+export async function createEventEnquiry(
+  restaurant: { id: string; timezone: string },
+  body: NewEnquiry,
+  opts: { ipHash?: string | null; source?: "website" | "whatsapp"; now?: Date } = {},
+): Promise<EnquiryResult> {
+  const phone = normalizeOnlinePhone(body.phone);
+  if (!phone) return { ok: false, status: 400, error: "invalid enquiry: phone must be a Pakistani mobile number (03xx... or +92...)", code: "invalid_phone" };
+  const dateError = checkEventDate(body.event_date, restaurant.timezone, opts.now);
+  if (dateError) return { ok: false, status: 400, error: `invalid enquiry: event_date ${dateError}`, code: "invalid_date" };
+
+  const { data, error } = await supabaseAdmin.rpc("create_event_enquiry_tx", {
+    p_enquiry: {
+      restaurant_id: restaurant.id,
+      name: body.name,
+      phone,
+      event_type: body.event_type,
+      event_date: body.event_date,
+      event_time: body.event_time,
+      guests: body.guests,
+      message: body.message,
+      idempotency_key: body.idempotency_key,
+      ip_hash: opts.ipHash ?? null,
+      source: opts.source ?? "website",
+    },
+  });
+  if (error || !data) {
+    console.error("event-enquiry: create_event_enquiry_tx failed", error);
+    return { ok: false, status: 500, error: "something went wrong, please try again", code: "system" };
+  }
+  const result = data as { ok: boolean; error?: string; duplicate?: boolean; enquiry?: { reference: string } };
+  if (!result.ok || !result.enquiry) {
+    if (result.error === "rate_limited") return { ok: false, status: 429, error: "too many enquiries, please wait a few minutes", code: "rate_limited" };
+    if (result.error === "too_many_for_phone") return { ok: false, status: 429, error: "you have already sent several enquiries today", code: "too_many_for_phone" };
+    return { ok: false, status: 500, error: "something went wrong, please try again", code: "system" };
+  }
+  return { ok: true, duplicate: result.duplicate === true, reference: result.enquiry.reference };
 }

@@ -23,7 +23,7 @@ import {
   type DeliveryAreaRow,
 } from "@/lib/delivery";
 import { checkOpen, type OpeningHours } from "@/lib/opening-hours";
-import type { OnlineOrderBody, OnlineOrderType } from "@/lib/online-order";
+import { normalizeOnlinePhone, type OnlineOrderBody, type OnlineOrderType } from "@/lib/online-order";
 
 // D1 server half: find the restaurant, check it takes website orders right now, and price the order.
 // Nothing here trusts the browser: the restaurant comes from the host or slug, every price from the menu tables.
@@ -47,14 +47,15 @@ export type OnlineRestaurant = BillSettingsRow & {
   online_min_order: number | string;
 };
 
-export type Failure = { ok: false; status: number; error: string };
-const fail = (status: number, error: string): Failure => ({ ok: false, status, error });
+/** `code` is a short machine word for callers that want to word the refusal themselves (the WhatsApp agent). */
+export type Failure = { ok: false; status: number; error: string; code?: string };
+const fail = (status: number, error: string, code?: string): Failure => ({ ok: false, status, error, ...(code ? { code } : {}) });
 
 export async function loadRestaurantBySlug(slug: string): Promise<{ ok: true; restaurant: OnlineRestaurant } | Failure> {
   const { data, error } = await supabaseAdmin.from("restaurants").select(RESTAURANT_SELECT).eq("public_slug", slug).maybeSingle();
   if (error) {
     console.error("online-order: restaurant lookup failed", error);
-    return fail(500, "something went wrong, please try again");
+    return fail(500, "something went wrong, please try again", "system");
   }
   if (!data) return fail(404, "restaurant not found");
   return { ok: true, restaurant: data as unknown as OnlineRestaurant };
@@ -65,10 +66,10 @@ export const typeEnabled = (r: OnlineRestaurant, type: OnlineOrderType) =>
 
 /** Switch on, restaurant taking orders, and open now. `type` = null checks only the master switch. */
 export function checkOrderable(r: OnlineRestaurant, type: OnlineOrderType | null, now = new Date()): Failure | null {
-  if (!r.online_ordering_enabled) return fail(403, "online ordering is not available");
-  if (type && !typeEnabled(r, type)) return fail(403, "this order type is not available");
-  if (!r.is_accepting_orders) return fail(409, "the restaurant is not taking orders right now");
-  if (!checkOpen(r.opening_hours, r.timezone, now).open) return fail(409, "the restaurant is closed right now");
+  if (!r.online_ordering_enabled) return fail(403, "online ordering is not available", "ordering_off");
+  if (type && !typeEnabled(r, type)) return fail(403, "this order type is not available", "type_off");
+  if (!r.is_accepting_orders) return fail(409, "the restaurant is not taking orders right now", "not_accepting");
+  if (!checkOpen(r.opening_hours, r.timezone, now).open) return fail(409, "the restaurant is closed right now", "closed");
   return null;
 }
 
@@ -112,7 +113,7 @@ export async function buildOnlineOrder(
   ]);
   if (itemsRes.error || optionsRes.error || tablesRes.error || areasRes.error) {
     console.error("online-order: lookup failed", itemsRes.error ?? optionsRes.error ?? tablesRes.error ?? areasRes.error);
-    return fail(500, "something went wrong, please try again");
+    return fail(500, "something went wrong, please try again", "system");
   }
 
   // Dine-in: the customer picks a table; it must be one of THIS restaurant's active tables.
@@ -128,11 +129,11 @@ export async function buildOnlineOrder(
     new Map((itemsRes.data as unknown as DbItem[]).map((m) => [m.id, m])),
     optionsRes.data as DbOption[],
   );
-  if (!priced.ok) return fail(400, priced.error);
+  if (!priced.ok) return fail(400, priced.error, "item_problem");
   const { lines, subtotalPence } = priced;
 
   const minPence = pence(r.online_min_order ?? 0);
-  if (minPence > 0 && subtotalPence < minPence) return fail(400, "the order is below the minimum order amount");
+  if (minPence > 0 && subtotalPence < minPence) return fail(400, "the order is below the minimum order amount", "below_minimum");
 
   // Delivery: the area/postcode must be one we deliver to, and the fee comes from the settings (or the area).
   let settings: BillSettingsRow = r;
@@ -144,7 +145,7 @@ export async function buildOnlineOrder(
       (areasRes.data ?? []) as DeliveryAreaRow[],
       r.delivery_fee,
     );
-    if (!decision.ok) return fail(400, DELIVERY_REFUSAL_ERROR[decision.reason]);
+    if (!decision.ok) return fail(400, DELIVERY_REFUSAL_ERROR[decision.reason], `delivery_${decision.reason}`);
     area = decision.area;
     settings = { ...r, delivery_fee: decision.fee };
   }
@@ -154,7 +155,7 @@ export async function buildOnlineOrder(
   const billed = computeBill(subtotalPence, kind, settings, null);
   if (!billed.ok) {
     console.error("online-order: bill failed", billed.error);
-    return fail(500, "something went wrong, please try again");
+    return fail(500, "something went wrong, please try again", "system");
   }
   const { bill } = billed;
 
@@ -182,4 +183,83 @@ export async function buildOnlineOrder(
       ip_hash: ipHash,
     },
   };
+}
+
+export type SubmitOptions = {
+  ipHash?: string | null;
+  /** Default "website". "whatsapp" is used by the WhatsApp agent (W2). */
+  channel?: "website" | "whatsapp";
+  waMessageId?: string | null;
+  /** The chat's phone as whatsapp_chats.contact_phone (digits), saved so the request links to its chat. */
+  waContactPhone?: string | null;
+  /** Refuses (before anything is saved) an order whose total is above this many pence/paisa. Website: not set. */
+  maxTotalPence?: number;
+  now?: Date;
+};
+
+export type SubmittedOrder = { id: string; order_number: string; total: number | string; order_type: string };
+export type SubmitResult = { ok: true; duplicate: boolean; order: SubmittedOrder } | Failure;
+
+/**
+ * The ONE way an online order request is made, for the website (D1) and for WhatsApp (W2).
+ * Same rules in the same order: restaurant switches + hours -> phone -> prices/sizes/extras/delivery from the
+ * menu tables (nothing in `body` carries a price) -> one database transaction (idempotency + limits).
+ * It saves a pending request only: the real order is made when staff Accept (D2).
+ */
+export async function submitOnlineOrder(
+  restaurant: OnlineRestaurant,
+  body: OnlineOrderBody,
+  opts: SubmitOptions = {},
+): Promise<SubmitResult> {
+  const blocked = checkOrderable(restaurant, body.order_type, opts.now);
+  if (blocked) return blocked;
+
+  const phone = normalizeOnlinePhone(body.customer_phone);
+  if (!phone) return fail(400, "invalid order: customer_phone must be a Pakistani mobile number (03xx... or +92...)", "invalid_phone");
+
+  const built = await buildOnlineOrder(restaurant, body, phone, opts.ipHash ?? null);
+  if (!built.ok) return built;
+  if (opts.maxTotalPence !== undefined && built.bill.totalPence > opts.maxTotalPence) {
+    return fail(400, "the order total is above the allowed maximum", "total_too_large");
+  }
+
+  const channel = opts.channel ?? "website";
+  const { data, error } = await supabaseAdmin.rpc("create_online_order_tx", {
+    p_order: {
+      ...built.pOrder,
+      channel,
+      wa_message_id: channel === "whatsapp" ? (opts.waMessageId ?? null) : null,
+      wa_contact_phone: channel === "whatsapp" ? (opts.waContactPhone ?? null) : null,
+    },
+  });
+  if (error || !data) {
+    console.error("online-order: create_online_order_tx failed", error);
+    return fail(500, "something went wrong, please try again", "system");
+  }
+  const result = data as { ok: boolean; error?: string; duplicate?: boolean; order?: SubmittedOrder };
+  if (!result.ok || !result.order) {
+    if (result.error === "rate_limited") return fail(429, "too many orders, please wait a few minutes", "rate_limited");
+    if (result.error === "too_many_pending") return fail(429, "you already have orders waiting for the restaurant", "too_many_pending");
+    return fail(500, "something went wrong, please try again", "system");
+  }
+  return { ok: true, duplicate: result.duplicate === true, order: result.order };
+}
+
+const RESTAURANT_BY_ID_SELECT = `${RESTAURANT_SELECT}, whatsapp_agent_enabled, address_line, city`;
+
+export type AgentRestaurant = OnlineRestaurant & {
+  whatsapp_agent_enabled: boolean;
+  address_line: string | null;
+  city: string | null;
+};
+
+/** W2: the restaurant by its id (the id comes from the webhook's number mapping, never from a customer or the model). */
+export async function loadRestaurantById(rid: string): Promise<{ ok: true; restaurant: AgentRestaurant } | Failure> {
+  const { data, error } = await supabaseAdmin.from("restaurants").select(RESTAURANT_BY_ID_SELECT).eq("id", rid).maybeSingle();
+  if (error) {
+    console.error("online-order: restaurant lookup failed", error);
+    return fail(500, "something went wrong, please try again", "system");
+  }
+  if (!data) return fail(404, "restaurant not found", "not_found");
+  return { ok: true, restaurant: data as unknown as AgentRestaurant };
 }
